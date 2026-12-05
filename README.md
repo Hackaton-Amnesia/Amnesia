@@ -9,7 +9,7 @@ Stack: **Timestral** (forecasts) · **Mistral Large 4** (decides) · **ClickHous
 ## Langfuse
 
 - Project: https://cloud.langfuse.com/project/cmxaa33u402n4ad0es3al5f9w
-- One complete run, Texas, from forecast to both human approvals (run `5957d41a`): https://cloud.langfuse.com/project/cmxaa33u402n4ad0es3al5f9w/traces/7fa2a749f7c9bebac80aec7c6c5094f9
+- One complete run, Texas, from forecast to both human approvals (run `906dfb40`): https://cloud.langfuse.com/project/cmxaa33u402n4ad0es3al5f9w/traces/79938bf8d05b58cce4e3f7f4ace07139
 
 Every run has one trace, with one span per step and per tool call, its latency, its cost and its scores. The API returns the link of each run's trace in `langfuse_trace_url`.
 
@@ -81,9 +81,9 @@ State of `main` on 5 December at 15:40. Update this section if it changes before
 | Sales | Real: Walmart M5 |
 | Forecasts, backtest, signals | Real: Timestral, through the API. Checked end to end on Texas only, with the smallest model (Timestral-5M) and 5 products per store and category: 45 series, MASE 1.21 against 1.67 for the seasonal-naive baseline, 80 % interval covering 81 % of the hidden days |
 | Stock | **Simulated.** M5 has no inventory. Two simulations exist (`hackathon.inventory` and the per-store databases); the forecast chain reads the first by default (`HACK_STOCK_SOURCE`), the interface's stock views read the second. Units and dollars of impact are measured on this simulated stock |
-| State agents and supervisor | Real: Mistral Large 4, three state agents and a supervisor. Checked end to end on Texas (runs `5957d41a`, `f5df85fc`): 3 transfers proposed, approved, edited and rejected by a human, then 6 supplier orders that account for those decisions |
+| State agents and supervisor | Real: Mistral Large 4, three state agents and a supervisor. Checked end to end on Texas (run `906dfb40`, 15:43): 3 transfers proposed, one approved, one edited, one rejected by a human, then 6 supplier orders that account for those decisions, each with its service-level quantity |
 | Service levels | Targets per category (98 / 95 / 90 %) are our choice, not a client's; one line to change in `src/hack/agents/tools.py` |
 | Human decisions, sandbox, traces | Real |
-| Cost per run | Tokens are real (from Mistral's response); dollars are tokens × public list prices in `src/hack/harness/pricing.py`, not an invoice. About $0.03 for one Texas run (12,782 input and 8,500 output tokens at $0.70 / $2.10 per million) |
+| Cost per run | Tokens are real (from Mistral's response); dollars are tokens × public list prices in `src/hack/harness/pricing.py`, not an invoice. $0.021 for the Texas run `906dfb40` (12,795 input and 5,545 output tokens at $0.70 / $2.10 per million) |
 | Jury holdout | Tooling ready (`scripts/holdout.py`), not run: the data is released at judging time |
 | Actions in the world | None. Everything stops in a sandbox table |
