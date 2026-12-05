@@ -1,0 +1,121 @@
+'use client';
+
+// Adapted from the shadcn `dashboard-01` block (app-sidebar + nav-main).
+// Nav: Logistique · Magasins (10 stores grouped by state) · Agents.
+
+import { BotIcon, NetworkIcon, StoreIcon, WarehouseIcon } from 'lucide-react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import type * as React from 'react';
+
+import { useRunContext } from '@/components/providers/run-context';
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
+} from '@/components/ui/sidebar';
+import { STATE_COLORS, STATE_LABELS, STATES, STORES_BY_STATE } from '@/lib/constants';
+
+export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
+  const pathname = usePathname();
+  const { hrefWithRun, run } = useRunContext();
+
+  return (
+    <Sidebar collapsible="offcanvas" {...props}>
+      <SidebarHeader>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton asChild className="data-[slot=sidebar-menu-button]:p-1.5!">
+              <Link href={hrefWithRun('/logistique')}>
+                <WarehouseIcon className="size-5! text-primary" />
+                <span className="text-base font-semibold">Amnesia</span>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+        <p className="px-2 text-xs text-muted-foreground">Tour de contrôle des stocks</p>
+      </SidebarHeader>
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  tooltip="Logistique"
+                  isActive={pathname.startsWith('/logistique')}
+                >
+                  <Link href={hrefWithRun('/logistique')}>
+                    <NetworkIcon />
+                    <span>Logistique</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton tooltip="Magasins" isActive={pathname.startsWith('/magasins')}>
+                  <StoreIcon />
+                  <span>Magasins</span>
+                </SidebarMenuButton>
+                <SidebarMenuSub>
+                  {STATES.flatMap((state) =>
+                    STORES_BY_STATE[state].map((store) => (
+                      <SidebarMenuSubItem key={store}>
+                        <SidebarMenuSubButton
+                          asChild
+                          isActive={pathname.startsWith(`/magasins/${store}`)}
+                        >
+                          <Link href={hrefWithRun(`/magasins/${store}`)}>
+                            <span
+                              className="size-2 shrink-0 rounded-full"
+                              style={{ backgroundColor: STATE_COLORS[state].hex }}
+                              aria-hidden
+                            />
+                            <span className="num">{store}</span>
+                            <span className="sr-only">{STATE_LABELS[state]}</span>
+                          </Link>
+                        </SidebarMenuSubButton>
+                      </SidebarMenuSubItem>
+                    )),
+                  )}
+                </SidebarMenuSub>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild tooltip="Agents" isActive={pathname.startsWith('/agents')}>
+                  <Link href={hrefWithRun('/agents')}>
+                    <BotIcon />
+                    <span>Agents</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </SidebarContent>
+      <SidebarFooter>
+        <SidebarGroup className="p-0">
+          <SidebarGroupLabel>Exécution</SidebarGroupLabel>
+          <div className="num px-2 text-xs text-muted-foreground">
+            {run ? (
+              <>
+                <div className="truncate">{run.run_id}</div>
+                <div>Date rejouée : {run.as_of}</div>
+              </>
+            ) : (
+              'Aucune exécution chargée'
+            )}
+          </div>
+        </SidebarGroup>
+      </SidebarFooter>
+    </Sidebar>
+  );
+}
