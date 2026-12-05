@@ -1,8 +1,8 @@
 // Adapter layer: real FastAPI JSON (src/hack/api/models.py, docs/API.md) -> front types (types.ts).
 // The UI was written against AGENTS.md §5.4; the backend shipped slightly different shapes.
 // Every §5.4 route goes through one of the `adapt*` functions below, and the proposed-extension
-// routes the backend does not serve yet (graph, stores, depts, agents, trace-graph) are DERIVED
-// client-side from GET /runs/{id} by the `derive*` functions.
+// routes (graph, stores, depts, agents, trace-graph) go through `adapt*View` when the backend
+// serves them, and are DERIVED client-side from GET /runs/{id} by `derive*` as a fallback.
 
 import {
   catOfDept,
@@ -30,6 +30,7 @@ import type {
   Reliability,
   Run,
   RunStatus,
+  SignalKind,
   StateId,
   StateReport,
   StockoutAlert,
@@ -682,6 +683,226 @@ export function deriveTraceGraph(r: ApiRun): TraceGraph {
     trace_id: r.run_id,
     langfuse_trace_url: url,
     nodes: [root, ...children],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Extension routes served by the backend (src/hack/api/views.py, docs/api-graphe.md).
+// Each `adapt*View` validates the raw JSON and maps it to the front type; it throws a
+// ShapeError on a mismatch so api.ts falls back to the `derive*` functions above.
+// ---------------------------------------------------------------------------
+
+/** The backend answered, but not with the shape the front expects. */
+export class ShapeError extends Error {
+  constructor(what: string) {
+    super(`Réponse API inattendue (${what})`);
+    this.name = 'ShapeError';
+  }
+}
+
+type Obj = Record<string, unknown>;
+
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+function obj(v: unknown, what: string): Obj {
+  if (!isObj(v)) throw new ShapeError(what);
+  return v;
+}
+function arr(v: unknown, what: string): unknown[] {
+  if (!Array.isArray(v)) throw new ShapeError(what);
+  return v;
+}
+function str(v: unknown, what: string): string {
+  if (typeof v !== 'string') throw new ShapeError(what);
+  return v;
+}
+const num = (v: unknown, fallback = 0): number =>
+  typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+const numOrNull = (v: unknown): number | null =>
+  typeof v === 'number' && Number.isFinite(v) ? v : null;
+const numOrUndef = (v: unknown): number | undefined =>
+  typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+const optStr = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
+const bool = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback);
+
+const RELIABILITIES: Reliability[] = ['reliable', 'watch', 'unreliable'];
+const reliability = (v: unknown): Reliability =>
+  RELIABILITIES.includes(v as Reliability) ? (v as Reliability) : 'watch';
+const SIGNALS: SignalKind[] = ['need', 'surplus', 'ok'];
+const signal = (v: unknown): SignalKind => (SIGNALS.includes(v as SignalKind) ? (v as SignalKind) : 'ok');
+
+/** Backend edge: same fields as FlowEdge plus `qty_decided`; the drawn qty is the signed one. */
+function adaptEdgeView(raw: unknown): FlowEdge {
+  const e = obj(raw, 'edge');
+  const kind = e.kind === 'order' ? 'order' : e.kind === 'transfer' ? 'transfer' : null;
+  if (!kind) throw new ShapeError('edge.kind');
+  const item = str(e.item_id, 'edge.item_id');
+  const dept = optStr(e.dept_id) ?? deptOfItem(item);
+  const qty = numOrNull(e.qty_decided) ?? num(e.qty_median);
+  return {
+    id: str(e.id, 'edge.id'),
+    source: str(e.source, 'edge.source'),
+    target: str(e.target, 'edge.target'),
+    kind,
+    action_id: str(e.action_id, 'edge.action_id'),
+    item_id: item,
+    dept_id: dept,
+    cat_id: optStr(e.cat_id) ?? catOfDept(dept),
+    qty_median: qty,
+    qty_q90: Math.max(num(e.qty_q90), qty),
+    reliability: reliability(e.reliability),
+    status: (optStr(e.status) ?? 'pending') as ActionStatus,
+    reason: typeof e.reason === 'string' ? e.reason : '',
+    proposed_by: typeof e.proposed_by === 'string' ? e.proposed_by : '',
+  };
+}
+
+/** Backend KPIs carry `stock_known` and `demand_known`: the front shows stock only if both. */
+const known = (k: Obj): boolean => bool(k.stock_known, true) && bool(k.demand_known, true);
+
+const NODE_TYPES: FlowNode['type'][] = ['store', 'supplier', 'state_hub'];
+
+/** GET /runs/{id}/graph */
+export function adaptFlowGraphView(raw: unknown): FlowGraph {
+  const g = obj(raw, 'graph');
+  const nodes = arr(g.nodes, 'graph.nodes').map((rn): FlowNode => {
+    const n = obj(rn, 'node');
+    const type = n.type as FlowNode['type'];
+    if (!NODE_TYPES.includes(type)) throw new ShapeError('node.type');
+    const k = obj(n.kpis, 'node.kpis');
+    const id = str(n.id, 'node.id');
+    return {
+      id,
+      type,
+      label: optStr(n.label) ?? id,
+      ...(optStr(n.state_id) ? { state_id: n.state_id as StateId } : {}),
+      ...(optStr(n.store_id) ? { store_id: n.store_id as string } : {}),
+      kpis: {
+        on_hand: num(k.on_hand),
+        demand_median: num(k.demand_median),
+        demand_q90: num(k.demand_q90),
+        days_to_stockout: numOrNull(k.days_to_stockout),
+        n_alerts: num(k.n_alerts),
+        stock_known: known(k),
+      },
+      status: signal(n.status),
+    };
+  });
+  if (!nodes.length) throw new ShapeError('graph vide');
+  return { nodes, edges: arr(g.edges, 'graph.edges').map(adaptEdgeView) };
+}
+
+/** GET /runs/{id}/stores/{store_id} */
+export function adaptStoreSummaryView(raw: unknown): StoreSummary {
+  const s = obj(raw, 'store');
+  const storeId = str(s.store_id, 'store.store_id');
+  return {
+    store_id: storeId,
+    state_id: (optStr(s.state_id) ?? stateOfStore(storeId)) as StateId,
+    depts: arr(s.depts, 'store.depts').map((rd): DeptSummary => {
+      const d = obj(rd, 'dept');
+      const dept = str(d.dept_id, 'dept.dept_id');
+      return {
+        dept_id: dept,
+        cat_id: optStr(d.cat_id) ?? catOfDept(dept),
+        on_hand: num(d.on_hand),
+        demand_median: num(d.demand_median),
+        demand_q90: num(d.demand_q90),
+        gap_median: num(d.gap_median),
+        gap_q90: num(d.gap_q90),
+        days_to_stockout: numOrNull(d.days_to_stockout),
+        reliability: reliability(d.reliability),
+        n_items_at_risk: num(d.n_items_at_risk),
+        stock_known: known(d),
+      };
+    }),
+    incoming: arr(s.incoming, 'store.incoming').map(adaptEdgeView),
+    outgoing: arr(s.outgoing, 'store.outgoing').map(adaptEdgeView),
+  };
+}
+
+/** GET /runs/{id}/stores/{store_id}/depts/{dept_id} */
+export function adaptDeptItemsView(raw: unknown): DeptItems {
+  const d = obj(raw, 'dept');
+  const storeId = str(d.store_id, 'dept.store_id');
+  return {
+    store_id: storeId,
+    dept_id: str(d.dept_id, 'dept.dept_id'),
+    items: arr(d.items, 'dept.items').map((ri): DeptItem => {
+      const i = obj(ri, 'item');
+      const item = str(i.item_id, 'item.item_id');
+      return {
+        item_id: item,
+        series_id: optStr(i.series_id) ?? `${item}_${storeId}`,
+        on_hand: num(i.on_hand),
+        demand_median: num(i.demand_median),
+        demand_q90: num(i.demand_q90),
+        days_to_stockout: numOrNull(i.days_to_stockout),
+        reliability: reliability(i.reliability),
+        kind: signal(i.kind),
+        stock_known: known(i),
+      };
+    }),
+  };
+}
+
+const CALL_STATUSES: AgentCall['status'][] = ['queued', 'running', 'done', 'error'];
+
+/** One agent call (GET /runs/{id}/agents item, POST .../rerun response). Empty model → label. */
+export function adaptAgentCallView(raw: unknown): AgentCall {
+  const c = obj(raw, 'agent call');
+  const agent = str(c.agent, 'call.agent');
+  const status = CALL_STATUSES.includes(c.status as AgentCall['status'])
+    ? (c.status as AgentCall['status'])
+    : 'done';
+  return {
+    agent,
+    step: typeof c.step === 'string' ? c.step : agent,
+    status,
+    model: optStr(c.model) ?? modelOf(agent),
+    started_at: typeof c.started_at === 'string' ? c.started_at : '',
+    duration_ms: num(c.duration_ms),
+    tokens_in: num(c.tokens_in),
+    tokens_out: num(c.tokens_out),
+    cost_usd: num(c.cost_usd),
+    summary: typeof c.summary === 'string' ? c.summary : status === 'running' ? 'En cours…' : '',
+    langfuse_observation_url: typeof c.langfuse_observation_url === 'string' ? c.langfuse_observation_url : '',
+  };
+}
+
+/** GET /runs/{id}/agents */
+export function adaptAgentCallsView(raw: unknown): AgentCall[] {
+  return arr(raw, 'agents').map(adaptAgentCallView);
+}
+
+const TRACE_TYPES: TraceNode['type'][] = ['span', 'generation', 'tool', 'event'];
+
+/** GET /runs/{id}/trace-graph — nulls (tokens, cost, model) become undefined; `source` dropped. */
+export function adaptTraceGraphView(raw: unknown): TraceGraph {
+  const t = obj(raw, 'trace-graph');
+  const nodes = arr(t.nodes, 'trace.nodes').map((rn): TraceNode => {
+    const n = obj(rn, 'trace node');
+    const agent = optStr(n.agent);
+    const type = TRACE_TYPES.includes(n.type as TraceNode['type']) ? (n.type as TraceNode['type']) : 'span';
+    return {
+      id: str(n.id, 'trace.id'),
+      parent_id: typeof n.parent_id === 'string' ? n.parent_id : null,
+      name: typeof n.name === 'string' ? n.name : '',
+      type,
+      ...(agent ? { agent } : {}),
+      ...(optStr(n.model) ? { model: n.model as string } : {}),
+      latency_ms: num(n.latency_ms),
+      tokens_in: numOrUndef(n.tokens_in),
+      tokens_out: numOrUndef(n.tokens_out),
+      cost_usd: numOrUndef(n.cost_usd),
+      status: n.status === 'error' ? 'error' : 'ok',
+      langfuse_url: typeof n.langfuse_url === 'string' ? n.langfuse_url : '',
+    };
+  });
+  if (!nodes.length) throw new ShapeError('trace vide');
+  return {
+    trace_id: typeof t.trace_id === 'string' ? t.trace_id : '',
+    langfuse_trace_url: typeof t.langfuse_trace_url === 'string' ? t.langfuse_trace_url : '',
+    nodes,
   };
 }
 

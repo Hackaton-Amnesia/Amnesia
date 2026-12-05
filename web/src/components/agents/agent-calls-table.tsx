@@ -21,7 +21,7 @@ import {
 } from '@/components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useAgentCalls, useRerunAgent } from '@/hooks/queries';
-import { RERUN_AVAILABLE, RERUN_UNAVAILABLE_MESSAGE } from '@/lib/api';
+import { isNotAvailableError, RERUN_AVAILABLE, RERUN_UNAVAILABLE_MESSAGE } from '@/lib/api';
 import { AGENT_MODELS } from '@/lib/constants';
 import type { AgentCall, AgentCallStatus, AgentModel } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -64,6 +64,8 @@ export function AgentCallsTable({ runId, className }: { runId: string | null; cl
   const rerun = useRerunAgent(runId);
   const [target, setTarget] = useState<AgentCall | null>(null);
   const [model, setModel] = useState<AgentModel>('mistral-small-latest');
+  // Real API: rerun is tried; a 404/405/501 (NotAvailableError) disables it for the session.
+  const [rerunAvailable, setRerunAvailable] = useState(RERUN_AVAILABLE);
 
   // Toast when a re-run we launched finishes (running -> done/error).
   const pending = useRef(new Map<string, AgentModel>());
@@ -99,7 +101,13 @@ export function AgentCallsTable({ runId, className }: { runId: string | null; cl
           toast.info(`Relance de ${agentLabel(agent)} lancée`, { description: `Modèle : ${model}` });
           setTarget(null);
         },
-        onError: (e) => toast.error('Relance impossible', { description: e instanceof Error ? e.message : undefined }),
+        onError: (e) => {
+          if (isNotAvailableError(e)) {
+            setRerunAvailable(false);
+            setTarget(null);
+          }
+          toast.error('Relance impossible', { description: e instanceof Error ? e.message : undefined });
+        },
       },
     );
   };
@@ -167,7 +175,7 @@ export function AgentCallsTable({ runId, className }: { runId: string | null; cl
         header: '',
         cell: (info) => {
           const c = info.row.original;
-          const canRerun = RERUN_AVAILABLE && isRerunnable(c.agent);
+          const canRerun = rerunAvailable && isRerunnable(c.agent);
           const busy = c.status === 'running' || c.status === 'queued';
           return (
             <div className="flex items-center justify-end gap-1">
@@ -204,7 +212,7 @@ export function AgentCallsTable({ runId, className }: { runId: string | null; cl
                     </span>
                   </TooltipTrigger>
                   <TooltipContent>
-                    {!RERUN_AVAILABLE
+                    {!rerunAvailable
                       ? `${RERUN_UNAVAILABLE_MESSAGE}.`
                       : 'Chaîne de prévision : du code, pas un agent LLM.'}
                   </TooltipContent>
@@ -215,7 +223,7 @@ export function AgentCallsTable({ runId, className }: { runId: string | null; cl
         },
       }),
     ],
-    [],
+    [rerunAvailable],
   );
 
   if (!runId) return <EmptyState className={className} title="Aucune exécution sélectionnée" />;

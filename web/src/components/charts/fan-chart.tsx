@@ -24,14 +24,18 @@ import { cn } from '@/lib/utils';
 
 export const FAN_COLORS = {
   history: 'var(--muted-foreground)',
-  median: 'var(--primary)',
-  band: 'var(--primary)',
+  median: 'var(--chart-1)', // tout ce qui vient de Timestral est à l'orange de marque
+  band: 'var(--chart-1)',
   actual: 'var(--foreground)',
-  predicted: 'var(--watch)',
+  predicted: 'var(--chart-1)',
   backtestZone: 'var(--muted-foreground)',
 } as const;
 
-const dayFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const dayFmt = new Intl.DateTimeFormat('fr-FR', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'UTC',
+});
 const fullFmt = new Intl.DateTimeFormat('fr-FR', {
   weekday: 'short',
   day: 'numeric',
@@ -71,7 +75,9 @@ export interface FanChartModel {
 /** Turns the API response into chart rows. `as_of` = last date carrying history. */
 export function toFanRows(data: ForecastResponse): FanChartModel {
   const bt = new Map<string, { a: number; p: number }>();
-  data.backtest.ts.forEach((t, i) => bt.set(t, { a: data.backtest.actual[i], p: data.backtest.predicted[i] }));
+  data.backtest.ts.forEach((t, i) =>
+    bt.set(t, { a: data.backtest.actual[i], p: data.backtest.predicted[i] }),
+  );
   let asOf: string | null = null;
   const rows: FanRow[] = data.ts.map((ts, i) => {
     const history = data.history[i] ?? null;
@@ -99,29 +105,59 @@ export function toFanRows(data: ForecastResponse): FanChartModel {
 }
 
 const LEGEND: { label: string; swatch: ReactNode }[] = [
-  { label: 'Ventes observées', swatch: <span className="inline-block h-0.5 w-6" style={{ background: FAN_COLORS.history }} /> },
-  { label: 'Prévision médiane', swatch: <span className="inline-block h-1 w-6 rounded" style={{ background: FAN_COLORS.median }} /> },
+  {
+    label: 'Ventes observées',
+    swatch: <span className="inline-block h-0.5 w-6" style={{ background: FAN_COLORS.history }} />,
+  },
+  {
+    label: 'Prévision médiane',
+    swatch: (
+      <span className="inline-block h-1 w-6 rounded" style={{ background: FAN_COLORS.median }} />
+    ),
+  },
   {
     label: 'Fourchette q10–q90',
-    swatch: <span className="inline-block h-3 w-6 rounded-sm" style={{ background: FAN_COLORS.band, opacity: 0.2 }} />,
+    swatch: (
+      <span
+        className="inline-block h-3 w-6 rounded-sm"
+        style={{ background: FAN_COLORS.band, opacity: 0.2 }}
+      />
+    ),
   },
   {
     label: 'Backtest : réel',
-    swatch: <span className="inline-block h-1 w-6 rounded" style={{ background: FAN_COLORS.actual }} />,
+    swatch: (
+      <span className="inline-block h-1 w-6 rounded" style={{ background: FAN_COLORS.actual }} />
+    ),
   },
   {
     label: 'Backtest : prédit',
-    swatch: <span className="inline-block w-6 border-t-[3px] border-dashed" style={{ borderColor: FAN_COLORS.predicted }} />,
+    swatch: (
+      <span
+        className="inline-block w-6 border-t-[3px] border-dashed"
+        style={{ borderColor: FAN_COLORS.predicted }}
+      />
+    ),
   },
   {
     label: 'Zone de backtest (28 j cachés au modèle)',
-    swatch: <span className="inline-block h-3 w-6 rounded-sm" style={{ background: FAN_COLORS.backtestZone, opacity: 0.15 }} />,
+    swatch: (
+      <span
+        className="inline-block h-3 w-6 rounded-sm"
+        style={{ background: FAN_COLORS.backtestZone, opacity: 0.15 }}
+      />
+    ),
   },
 ];
 
 export function FanChartLegend({ className }: { className?: string }) {
   return (
-    <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-muted-foreground', className)}>
+    <div
+      className={cn(
+        'flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-muted-foreground',
+        className,
+      )}
+    >
       {LEGEND.map((l) => (
         <span key={l.label} className="inline-flex items-center gap-1.5">
           {l.swatch}
@@ -136,9 +172,18 @@ function FanTooltip({ active, payload }: TooltipContentProps) {
   const row = payload?.[0]?.payload as FanRow | undefined;
   if (!active || !row) return null;
   const lines: { label: string; value: string; color: string }[] = [];
-  if (row.history !== null) lines.push({ label: 'Ventes observées', value: formatQty(row.history), color: FAN_COLORS.history });
+  if (row.history !== null)
+    lines.push({
+      label: 'Ventes observées',
+      value: formatQty(row.history),
+      color: FAN_COLORS.history,
+    });
   if (row.bt_predicted !== null)
-    lines.push({ label: 'Backtest : prédit', value: formatQty(row.bt_predicted), color: FAN_COLORS.predicted });
+    lines.push({
+      label: 'Backtest : prédit',
+      value: formatQty(row.bt_predicted),
+      color: FAN_COLORS.predicted,
+    });
   if (row.median !== null && row.history === null)
     lines.push({ label: 'Médiane', value: formatQty(row.median), color: FAN_COLORS.median });
   if (row.q10 !== null && row.q90 !== null && row.history === null)
@@ -172,7 +217,13 @@ export interface FanChartProps {
   className?: string;
 }
 
-export function FanChart({ data, height = 380, title, hideLegend = false, className }: FanChartProps) {
+export function FanChart({
+  data,
+  height = 380,
+  title,
+  hideLegend = false,
+  className,
+}: FanChartProps) {
   const model = useMemo(() => toFanRows(data), [data]);
   const { rows, asOf, backtestStart, backtestEnd } = model;
 
@@ -206,7 +257,12 @@ export function FanChart({ data, height = 380, title, hideLegend = false, classN
                 fill={FAN_COLORS.backtestZone}
                 fillOpacity={0.12}
                 strokeOpacity={0}
-                label={{ value: 'Backtest', position: 'insideTop', fontSize: 13, fill: 'var(--muted-foreground)' }}
+                label={{
+                  value: 'Backtest',
+                  position: 'insideTop',
+                  fontSize: 13,
+                  fill: 'var(--muted-foreground)',
+                }}
               />
             )}
             <Area

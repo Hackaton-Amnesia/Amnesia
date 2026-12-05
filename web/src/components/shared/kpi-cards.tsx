@@ -39,7 +39,7 @@ export function KpiCards({ items, className }: { items: Kpi[]; className?: strin
         const hasDetails = !!(k.sub || k.help);
         return (
           <Card key={k.label} size="sm" className="@container/card gap-1 px-5 py-4">
-            <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+            <div className="eyebrow flex items-center gap-1.5 text-muted-foreground">
               {k.term ? <Term id={k.term}>{k.label}</Term> : <span>{k.label}</span>}
               {hasDetails && (
                 <TermHelp label={`Détails : ${k.label}`}>

@@ -1,10 +1,17 @@
 // Typed client for the Amnesia HTTP API (AGENTS.md §5.4 + proposed extension).
 // Mock mode (in-memory, see mock.ts) when NEXT_PUBLIC_API_URL is unset or NEXT_PUBLIC_MOCK=1.
-// Real mode: raw JSON is mapped to front types by adapters.ts; the extension routes the backend
-// does not serve yet are derived client-side from GET /runs/{id}.
+// Real mode: raw JSON is mapped to front types by adapters.ts; the extension routes (graph,
+// stores, depts, agents, trace-graph) are fetched from the backend first and, on any failure
+// (network, 4xx/5xx, unexpected shape), derived client-side from GET /runs/{id}.
 
 import {
   adaptAction,
+  adaptAgentCallsView,
+  adaptAgentCallView,
+  adaptDeptItemsView,
+  adaptFlowGraphView,
+  adaptStoreSummaryView,
+  adaptTraceGraphView,
   adaptForecast,
   adaptRun,
   deriveAgentCalls,
@@ -46,8 +53,12 @@ import type {
 const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/+$/, '');
 export const IS_MOCK = !API_URL || process.env.NEXT_PUBLIC_MOCK === '1';
 
-/** POST /runs/{id}/agents/{agent}/rerun exists in mock mode only (not on the backend yet). */
-export const RERUN_AVAILABLE = IS_MOCK;
+/**
+ * POST /runs/{id}/agents/{agent}/rerun: always tried (mock and real). In real mode the backend
+ * answers 501 when its engine cannot re-run (real engine): rerunAgent then throws a
+ * NotAvailableError carrying RERUN_UNAVAILABLE_MESSAGE and the table disables the button.
+ */
+export const RERUN_AVAILABLE = true;
 export const RERUN_UNAVAILABLE_MESSAGE = 'Relance pas encore disponible côté API';
 
 export class ApiError extends Error {
@@ -161,8 +172,19 @@ export function postDecision(actionId: string, decision: Decision): Promise<Acti
     : request<ApiAction>(`/actions/${enc(actionId)}/decision`, json(decision)).then((a) => adaptAction(a));
 }
 
-// --- Proposed API extension (not yet in AGENTS.md §5.4) ---
-// Not served by the backend yet: in real mode, derived from GET /runs/{id} (see adapters.ts).
+// --- API extension (docs/api-graphe.md, served by src/hack/api/views.py) ---
+// Real mode: backend route first, adapted by `adapt*View`; on any failure, derived from
+// GET /runs/{id} by `derive*` so the page still renders (alerts and flows, no stock).
+
+/** Backend view first; on network error, HTTP error or shape mismatch, the derived fallback. */
+async function viewOrDerive<T>(path: string, adapt: (raw: unknown) => T, derive: () => Promise<T>): Promise<T> {
+  try {
+    return adapt(await request<unknown>(path));
+  } catch (e) {
+    if (process.env.NODE_ENV !== 'production') console.warn(`[api] ${path} → fallback dérivé`, e);
+    return derive();
+  }
+}
 
 export interface FlowGraphFilters {
   state?: StateId;
@@ -173,38 +195,56 @@ export interface FlowGraphFilters {
 export function getFlowGraph(runId: string, filters: FlowGraphFilters = {}): Promise<FlowGraph> {
   return IS_MOCK
     ? mock(() => mockApi.getFlowGraph(runId, filters))
-    : fetchRun(runId).then((run) => deriveFlowGraph(run, filters));
+    : viewOrDerive(`/runs/${enc(runId)}/graph${qs({ state: filters.state, dept_id: filters.dept_id })}`, adaptFlowGraphView, () =>
+        fetchRun(runId).then((run) => deriveFlowGraph(run, filters)),
+      );
 }
 
 /** GET /runs/{id}/stores/{store_id}?dept_id= */
 export function getStoreSummary(runId: string, storeId: string, deptId?: string): Promise<StoreSummary> {
   return IS_MOCK
     ? mock(() => mockApi.getStoreSummary(runId, storeId, { dept_id: deptId }))
-    : fetchRun(runId).then((run) => deriveStoreSummary(run, storeId, deptId));
+    : viewOrDerive(
+        `/runs/${enc(runId)}/stores/${enc(storeId)}${qs({ dept_id: deptId })}`,
+        adaptStoreSummaryView,
+        () => fetchRun(runId).then((run) => deriveStoreSummary(run, storeId, deptId)),
+      );
 }
 
 /** GET /runs/{id}/stores/{store_id}/depts/{dept_id} */
 export function getDeptItems(runId: string, storeId: string, deptId: string): Promise<DeptItems> {
   return IS_MOCK
     ? mock(() => mockApi.getDeptItems(runId, storeId, deptId))
-    : fetchRun(runId).then((run) => deriveDeptItems(run, storeId, deptId));
+    : viewOrDerive(`/runs/${enc(runId)}/stores/${enc(storeId)}/depts/${enc(deptId)}`, adaptDeptItemsView, () =>
+        fetchRun(runId).then((run) => deriveDeptItems(run, storeId, deptId)),
+      );
 }
 
 /** GET /runs/{id}/agents */
 export function getAgentCalls(runId: string): Promise<AgentCall[]> {
-  return IS_MOCK ? mock(() => mockApi.getAgentCalls(runId)) : fetchApiRun(runId).then(deriveAgentCalls);
+  return IS_MOCK
+    ? mock(() => mockApi.getAgentCalls(runId))
+    : viewOrDerive(`/runs/${enc(runId)}/agents`, adaptAgentCallsView, () => fetchApiRun(runId).then(deriveAgentCalls));
 }
 
 /** POST /runs/{id}/agents/{agent}/rerun {model} */
 export function rerunAgent(runId: string, agent: string, model: AgentModel): Promise<AgentCall> {
-  return IS_MOCK
-    ? mock(() => mockApi.rerunAgent(runId, agent, model))
-    : Promise.reject(new ApiError(501, RERUN_UNAVAILABLE_MESSAGE));
+  if (IS_MOCK) return mock(() => mockApi.rerunAgent(runId, agent, model));
+  return request<unknown>(`/runs/${enc(runId)}/agents/${enc(agent)}/rerun`, json({ model }))
+    .then(adaptAgentCallView)
+    .catch((e: unknown) => {
+      // 404 = unknown agent or route absent, 405/501 = the engine cannot re-run.
+      if (e instanceof ApiError && [404, 405, 501].includes(e.status))
+        throw new NotAvailableError(RERUN_UNAVAILABLE_MESSAGE);
+      throw e;
+    });
 }
 
 /** GET /runs/{id}/trace-graph */
 export function getTraceGraph(runId: string): Promise<TraceGraph> {
-  return IS_MOCK ? mock(() => mockApi.getTraceGraph(runId)) : fetchApiRun(runId).then(deriveTraceGraph);
+  return IS_MOCK
+    ? mock(() => mockApi.getTraceGraph(runId))
+    : viewOrDerive(`/runs/${enc(runId)}/trace-graph`, adaptTraceGraphView, () => fetchApiRun(runId).then(deriveTraceGraph));
 }
 
 // --- Steering: talk to an agent, revise a proposal, standing instructions (issue #5) ---

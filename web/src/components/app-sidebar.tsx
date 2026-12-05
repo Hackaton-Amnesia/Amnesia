@@ -3,14 +3,7 @@
 // Adapted from the shadcn `dashboard-01` block (app-sidebar + nav-main).
 // Nav: Logistique · Carte · Graphe · Magasins (10 stores grouped by state) · Agents.
 
-import {
-  BotIcon,
-  MapIcon,
-  NetworkIcon,
-  StoreIcon,
-  WarehouseIcon,
-  WorkflowIcon,
-} from 'lucide-react';
+import { BotIcon, MapIcon, NetworkIcon, StoreIcon, WorkflowIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type * as React from 'react';
@@ -44,13 +37,24 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
           <SidebarMenuItem>
             <SidebarMenuButton asChild className="data-[slot=sidebar-menu-button]:p-1.5!">
               <Link href={hrefWithRun('/logistique')}>
-                <WarehouseIcon className="size-5! text-primary" />
+                {/* Repère de marque : cinq barres de stock aux couleurs du logo Mistral. */}
+                <span aria-hidden className="flex h-5 items-end gap-0.5">
+                  {[
+                    ['var(--brand-1)', '45%'],
+                    ['var(--brand-2)', '70%'],
+                    ['var(--brand-3)', '100%'],
+                    ['var(--brand-4)', '60%'],
+                    ['var(--brand-5)', '35%'],
+                  ].map(([color, height]) => (
+                    <span key={color} className="w-1" style={{ background: color, height }} />
+                  ))}
+                </span>
                 <span className="text-base font-semibold">Amnesia</span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
-        <p className="px-2 text-xs text-muted-foreground">Tour de contrôle des stocks</p>
+        <p className="eyebrow px-2 text-sidebar-foreground/60">Tour de contrôle des stocks</p>
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
@@ -114,7 +118,7 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
                               aria-hidden
                             />
                             <span className="truncate">{STORE_INFO[store].city}</span>
-                            <span className="ml-auto font-mono text-[0.7rem] text-muted-foreground">
+                            <span className="ml-auto font-mono text-[0.7rem] text-sidebar-foreground/50">
                               {store}
                             </span>
                             <span className="sr-only">{STATE_LABELS[state]}</span>
@@ -144,7 +148,7 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
       <SidebarFooter>
         <SidebarGroup className="p-0">
           <SidebarGroupLabel>Exécution</SidebarGroupLabel>
-          <div className="num px-2 text-xs text-muted-foreground">
+          <div className="num px-2 text-xs text-sidebar-foreground/60">
             {run ? (
               <>
                 <div className="truncate">{run.run_id}</div>

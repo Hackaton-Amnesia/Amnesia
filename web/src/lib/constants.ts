@@ -117,12 +117,12 @@ export const STATE_COLORS: Record<StateId, { hex: string; badge: string; border:
     border: 'border-state-ca',
   },
   TX: {
-    hex: '#d97706',
+    hex: '#7c3aed',
     badge: 'bg-state-tx/10 text-state-tx',
     border: 'border-state-tx',
   },
   WI: {
-    hex: '#059669',
+    hex: '#0d9488',
     badge: 'bg-state-wi/10 text-state-wi',
     border: 'border-state-wi',
   },

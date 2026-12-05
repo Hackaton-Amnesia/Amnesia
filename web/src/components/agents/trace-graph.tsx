@@ -28,7 +28,12 @@ import {
 } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
-import { BaseNode, BaseNodeContent, BaseNodeHeader, BaseNodeHeaderTitle } from '@/components/base-node';
+import {
+  BaseNode,
+  BaseNodeContent,
+  BaseNodeHeader,
+  BaseNodeHeaderTitle,
+} from '@/components/base-node';
 import { NodeStatusIndicator } from '@/components/node-status-indicator';
 import { EmptyState } from '@/components/shared/states';
 import { Badge } from '@/components/ui/badge';
@@ -44,11 +49,34 @@ import { agentColor, agentLabel, formatCost, formatDuration, formatTokens } from
 
 type TraceType = TraceNode['type'];
 
-const TYPE_META: Record<TraceType, { label: string; icon: LucideIcon; className: string; hex: string }> = {
-  span: { label: 'Étape (span)', icon: FolderTreeIcon, className: 'bg-slate-500/10 text-slate-600 dark:text-slate-300', hex: '#64748b' },
-  generation: { label: 'Génération LLM', icon: SparklesIcon, className: 'bg-violet-500/10 text-violet-600 dark:text-violet-300', hex: '#7c3aed' },
-  tool: { label: 'Outil', icon: WrenchIcon, className: 'bg-sky-500/10 text-sky-600 dark:text-sky-300', hex: '#0284c7' },
-  event: { label: 'Événement', icon: ZapIcon, className: 'bg-amber-500/10 text-amber-600 dark:text-amber-300', hex: '#d97706' },
+const TYPE_META: Record<
+  TraceType,
+  { label: string; icon: LucideIcon; className: string; hex: string }
+> = {
+  span: {
+    label: 'Étape (span)',
+    icon: FolderTreeIcon,
+    className: 'bg-slate-500/10 text-slate-600 dark:text-slate-300',
+    hex: '#64748b',
+  },
+  generation: {
+    label: 'Génération LLM',
+    icon: SparklesIcon,
+    className: 'bg-brand/10 text-[#b93a09] dark:text-[#ff8204]',
+    hex: '#fa500f',
+  },
+  tool: {
+    label: 'Outil',
+    icon: WrenchIcon,
+    className: 'bg-sky-500/10 text-sky-600 dark:text-sky-300',
+    hex: '#0284c7',
+  },
+  event: {
+    label: 'Événement',
+    icon: ZapIcon,
+    className: 'bg-amber-500/10 text-amber-600 dark:text-amber-300',
+    hex: '#d97706',
+  },
 };
 
 type TraceNodeData = { node: TraceNode; selected: boolean; stacked: boolean };
@@ -157,7 +185,12 @@ function TraceNodeCard({ data }: NodeProps<TraceRFNode>) {
           className="!size-1.5 !min-h-0 !min-w-0 !border-0 !bg-muted-foreground/50"
         />
         <BaseNodeHeader className="px-2.5 pt-2 pb-0">
-          <span className={cn('flex size-5 shrink-0 items-center justify-center rounded', meta.className)}>
+          <span
+            className={cn(
+              'flex size-5 shrink-0 items-center justify-center rounded',
+              meta.className,
+            )}
+          >
             <Icon className="size-3" />
           </span>
           <BaseNodeHeaderTitle className="truncate text-xs" title={n.name}>
@@ -169,7 +202,10 @@ function TraceNodeCard({ data }: NodeProps<TraceRFNode>) {
           <div className="flex items-center gap-1 truncate text-muted-foreground">
             {n.agent ? (
               <>
-                <span className="size-1.5 shrink-0 rounded-full" style={{ background: agentColor(n.agent) }} />
+                <span
+                  className="size-1.5 shrink-0 rounded-full"
+                  style={{ background: agentColor(n.agent) }}
+                />
                 <span className="truncate">{agentLabel(n.agent)}</span>
               </>
             ) : (
@@ -185,12 +221,19 @@ function TraceNodeCard({ data }: NodeProps<TraceRFNode>) {
           <div className="flex items-center justify-between gap-1 tabular-nums">
             <span className="font-medium">{formatDuration(n.latency_ms)}</span>
             {n.tokens_in || n.tokens_out ? (
-              <span className="text-muted-foreground">{formatTokens(n.tokens_in, n.tokens_out)}</span>
+              <span className="text-muted-foreground">
+                {formatTokens(n.tokens_in, n.tokens_out)}
+              </span>
             ) : null}
             {n.cost_usd ? <span className="font-medium">{formatCost(n.cost_usd)}</span> : null}
           </div>
         </BaseNodeContent>
-        <Handle id="bottom" type="source" position={Position.Bottom} className="!size-1.5 !min-h-0 !min-w-0 !border-0 !bg-muted-foreground/50" />
+        <Handle
+          id="bottom"
+          type="source"
+          position={Position.Bottom}
+          className="!size-1.5 !min-h-0 !min-w-0 !border-0 !bg-muted-foreground/50"
+        />
         <Handle
           id="stack"
           type="source"
@@ -233,7 +276,10 @@ export function TraceGraphView({ graph, className }: { graph: TraceGraph; classN
         sourceHandle: stacked.has(n.id) ? 'stack' : 'bottom',
         targetHandle: stacked.has(n.id) ? 'left' : 'top',
         type: 'smoothstep',
-        style: { stroke: n.status === 'error' ? '#f87171' : 'var(--color-muted-foreground)', strokeOpacity: 0.6 },
+        style: {
+          stroke: n.status === 'error' ? '#f87171' : 'var(--color-muted-foreground)',
+          strokeOpacity: 0.6,
+        },
       }));
     return { nodes: rfNodes, edges: rfEdges };
   }, [graph.nodes, selectedId]);
@@ -315,7 +361,10 @@ export function TraceGraphView({ graph, className }: { graph: TraceGraph; classN
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-2 py-8 text-center text-sm text-muted-foreground">
               <FolderTreeIcon className="size-6" />
-              <p>Cliquez sur un nœud pour voir son détail (agent, modèle, latence, tokens, coût) et l’ouvrir dans Langfuse.</p>
+              <p>
+                Cliquez sur un nœud pour voir son détail (agent, modèle, latence, tokens, coût) et
+                l’ouvrir dans Langfuse.
+              </p>
             </div>
           )}
         </aside>
@@ -351,21 +400,41 @@ function TraceNodeDetail({ node, onClose }: { node: TraceNode; onClose: () => vo
   const meta = TYPE_META[node.type] ?? TYPE_META.event;
   const rows: [string, ReactNode][] = [
     ['Type', meta.label],
-    ['Statut', node.status === 'error' ? <span className="font-medium text-red-600">erreur</span> : 'ok'],
+    [
+      'Statut',
+      node.status === 'error' ? <span className="font-medium text-red-600">erreur</span> : 'ok',
+    ],
     ['Agent', node.agent ? `${agentLabel(node.agent)} (${node.agent})` : '—'],
     ['Modèle', node.model ? <span className="font-mono text-xs">{node.model}</span> : '—'],
     ['Latence', formatDuration(node.latency_ms)],
     ['Tokens entrée', node.tokens_in != null ? node.tokens_in.toLocaleString('fr-FR') : '—'],
     ['Tokens sortie', node.tokens_out != null ? node.tokens_out.toLocaleString('fr-FR') : '—'],
     ['Coût', node.cost_usd != null ? formatCost(node.cost_usd) : '—'],
-    ['Identifiant', <span key="id" className="font-mono text-xs break-all">{node.id}</span>],
-    ['Parent', node.parent_id ? <span className="font-mono text-xs break-all">{node.parent_id}</span> : '— (racine)'],
+    [
+      'Identifiant',
+      <span key="id" className="font-mono text-xs break-all">
+        {node.id}
+      </span>,
+    ],
+    [
+      'Parent',
+      node.parent_id ? (
+        <span className="font-mono text-xs break-all">{node.parent_id}</span>
+      ) : (
+        '— (racine)'
+      ),
+    ],
   ];
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <span className={cn('mb-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px]', meta.className)}>
+          <span
+            className={cn(
+              'mb-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px]',
+              meta.className,
+            )}
+          >
             <meta.icon className="size-3" />
             {meta.label}
           </span>

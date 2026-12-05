@@ -57,7 +57,11 @@ export function RunLauncher({ className }: { className?: string }) {
           className="num w-40"
         />
       </div>
-      <Button type="submit" disabled={!valid || createRun.isPending}>
+      <Button
+        type="submit"
+        disabled={!valid || createRun.isPending}
+        className="bg-brand font-semibold text-brand-foreground hover:bg-brand/90"
+      >
         {createRun.isPending ? <Loader2Icon className="animate-spin" /> : <PlayIcon />}
         Lancer une exécution
       </Button>
