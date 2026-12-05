@@ -203,7 +203,7 @@ export function buildNetwork(args: {
   });
 
   const maxQ = Math.max(1, ...decisions.map((d) => d.qtyQ90));
-  const w = (q: number) => 2.5 + 9 * Math.sqrt(q / maxQ);
+  const w = (q: number) => 1.5 + 4.5 * Math.sqrt(q / maxQ);
   const pairCount = new Map<string, number>();
   const edges: SpecEdge[] = [];
 
@@ -240,7 +240,7 @@ export function buildNetwork(args: {
       data: {
         color,
         width: rejected ? 2.5 : w(signed ?? d.qtyMed),
-        band: rejected ? undefined : w(d.qtyQ90) + 8,
+        band: rejected ? undefined : w(d.qtyQ90) + 5,
         dash: rejected ? '1 9' : d.reliability !== 'reliable' ? '12 8' : undefined,
         flowing: status === 'pending',
         opacity: status === 'superseded' ? 0.4 : rejected ? 0.5 : 1,
