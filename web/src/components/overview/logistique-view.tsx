@@ -2,23 +2,34 @@
 
 // LOGISTICIAN screen: national flow graph with decisions (demo steps 1, 4, 5).
 
-import { BotIcon, CircleCheckIcon, InfoIcon, MousePointerClickIcon, TriangleAlertIcon } from 'lucide-react';
+import {
+  BotIcon,
+  CircleCheckIcon,
+  InfoIcon,
+  MousePointerClickIcon,
+  TriangleAlertIcon,
+} from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 
 import { ActionList, DecisionPanel } from '@/components/decisions/decision-panel';
 import { FlowGraphLegend, FlowGraphView } from '@/components/graph/flow-graph';
 import { useRunContext } from '@/components/providers/run-context';
-import { StatusBadge } from '@/components/shared/badges';
+import { AlertSummary } from '@/components/shared/alert-summary';
 import { EmptyState, ErrorState, LoadingState } from '@/components/shared/states';
 import { CurrentRunKpiCards } from '@/components/shared/run-kpi-cards-client';
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import { useFlowGraph } from '@/hooks/queries';
 import { STATE_LABELS, deptLabel } from '@/lib/constants';
 import type { Alert, FlowEdge, FlowGraph, FlowNode, Run } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
-import { AlertBanners } from './alert-banners';
-import { BacktestCard } from './backtest-card';
 import { GraphFilters, type GraphFilterValue } from './graph-filters';
 import { RunLauncher } from './run-launcher';
 import { RunStepper } from './run-stepper';
@@ -114,9 +125,7 @@ export function LogistiqueView() {
         <CardHeader>
           <CardTitle className="flex flex-wrap items-center gap-2">
             Exécution du <span className="num">{run.as_of}</span>
-            <StatusBadge status={run.status} />
           </CardTitle>
-          <CardDescription className="num">{run.run_id}</CardDescription>
           <CardAction className="max-lg:col-start-1 max-lg:row-span-1 max-lg:row-start-3 max-lg:justify-self-start">
             <RunLauncher />
           </CardAction>
@@ -127,7 +136,7 @@ export function LogistiqueView() {
       </Card>
 
       {run.alerts.length > 0 ? (
-        <AlertBanners alerts={run.alerts} activeState={filters.state} onSelect={onAlert} />
+        <AlertSummary alerts={run.alerts} activeState={filters.state} onSelect={onAlert} />
       ) : (
         run.status === 'forecasting' && (
           <p className="flex items-center gap-2 rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
@@ -143,7 +152,8 @@ export function LogistiqueView() {
         <CardHeader>
           <CardTitle className="text-lg">Flux proposés entre magasins</CardTitle>
           <CardDescription>
-            Transferts dans un même État, commandes depuis les fournisseurs. Cliquez sur un flux pour décider.
+            Transferts dans un même État, commandes depuis les fournisseurs. Cliquez sur un flux
+            pour décider.
           </CardDescription>
           <CardAction className="max-md:col-start-1 max-md:row-span-1 max-md:row-start-3 max-md:justify-self-start">
             <GraphFilters
@@ -195,7 +205,7 @@ export function LogistiqueView() {
         </CardContent>
       </Card>
 
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 items-start gap-4">
         <Card className="min-w-0">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg">
@@ -203,14 +213,16 @@ export function LogistiqueView() {
               <span
                 className={cn(
                   'num rounded-full px-2 py-0.5 text-sm',
-                  pendingCount ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
+                  pendingCount
+                    ? 'bg-primary text-primary-foreground'
+                    : 'bg-muted text-muted-foreground',
                 )}
               >
                 {pendingCount}
               </span>
             </CardTitle>
             <CardDescription>
-              {filterLabel ? `Filtré : ${filterLabel}. ` : ''}En attente d’abord, puis les décisions prises.
+              {filterLabel ? `Filtré : ${filterLabel}` : 'En attente d’abord'}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -226,7 +238,6 @@ export function LogistiqueView() {
             />
           </CardContent>
         </Card>
-        <BacktestCard backtest={run.backtest} className="lg:sticky lg:top-4" />
       </div>
 
       <DecisionPanel actionId={panelActionId} open={panelOpen} onOpenChange={setPanelOpen} />
@@ -235,7 +246,8 @@ export function LogistiqueView() {
 }
 
 function emptyTitleFor(run: Run): string {
-  if (run.status === 'forecasting' || run.status === 'state_planning') return 'Les agents travaillent';
+  if (run.status === 'forecasting' || run.status === 'state_planning')
+    return 'Les agents travaillent';
   return 'Aucune décision';
 }
 

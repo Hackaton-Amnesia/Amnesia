@@ -28,6 +28,8 @@ export const queryKeys = {
     ['deptItems', runId, storeId, deptId] as const,
   agents: (runId: string) => ['agents', runId] as const,
   traceGraph: (runId: string) => ['traceGraph', runId] as const,
+  agentThread: (actionId: string) => ['agentThread', actionId] as const,
+  agentInstructions: (agent: string) => ['agentInstructions', agent] as const,
 };
 
 /** True while the backend is working (forecasting / state_planning / supervising). */
@@ -184,4 +186,65 @@ function invalidateRun(qc: ReturnType<typeof useQueryClient>, runId: string | nu
       qc.invalidateQueries({ queryKey: [k, runId] }),
     ),
   ).then(() => qc.invalidateQueries({ queryKey: queryKeys.latestRun }));
+}
+
+// --- Steering (issue #5): conversation with the agent, revisions, standing instructions ---
+
+/** GET /actions/{id}/messages. A NotAvailableError (real API) is not retried. */
+export function useAgentThread(actionId: string | null | undefined) {
+  return useQuery({
+    queryKey: queryKeys.agentThread(actionId ?? ''),
+    queryFn: () => api.getAgentThread(actionId as string),
+    enabled: !!actionId,
+    retry: (count, err) => !api.isNotAvailableError(err) && count < 2,
+  });
+}
+
+/**
+ * POST /actions/{id}/messages. Refreshes every thread (a revised action shares its thread) and,
+ * when the agent produced a revised proposal, the run and every derived view (graph, agents…).
+ */
+export function useSendAgentMessage(runId: string | null | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ actionId, text, by }: { actionId: string; text: string; by: string }) =>
+      api.sendAgentMessage(actionId, text, by),
+    onSuccess: async (res) => {
+      await qc.invalidateQueries({ queryKey: ['agentThread'] });
+      if (res.revised_action_id) await invalidateRun(qc, runId);
+    },
+  });
+}
+
+/** POST /actions/{id}/decision {decision: "revise"} (direct revision, without a chat reply). */
+export function useReviseAction(runId: string | null | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ actionId, instruction, by }: { actionId: string; instruction: string; by: string }) =>
+      api.reviseAction(actionId, instruction, by),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['agentThread'] });
+      await invalidateRun(qc, runId);
+    },
+  });
+}
+
+/** GET /agents/{agent}/instructions */
+export function useAgentInstructions(agent: string | null | undefined) {
+  return useQuery({
+    queryKey: queryKeys.agentInstructions(agent ?? ''),
+    queryFn: () => api.getAgentInstructions(agent as string),
+    enabled: !!agent,
+    retry: (count, err) => !api.isNotAvailableError(err) && count < 2,
+  });
+}
+
+/** PUT /agents/{agent}/instructions */
+export function usePutAgentInstructions() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ agent, text, by }: { agent: string; text: string; by: string }) =>
+      api.putAgentInstructions(agent, text, by),
+    onSuccess: (data) => qc.setQueryData(queryKeys.agentInstructions(data.agent), data),
+  });
 }

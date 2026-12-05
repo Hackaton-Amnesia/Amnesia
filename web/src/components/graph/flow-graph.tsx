@@ -60,6 +60,7 @@ export const EDGE_STATUS_COLORS: Record<ActionStatus, string> = {
   approved: 'var(--reliable)',
   rejected: 'var(--unreliable)',
   executed_sandbox: 'var(--reliable)',
+  superseded: 'var(--muted-foreground)',
 };
 
 type StoreNodeData = { node: FlowNode };

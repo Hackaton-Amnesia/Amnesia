@@ -1,6 +1,7 @@
 'use client';
 
-// The five run KPIs (alertes, ruptures prévues, MASE, couverture q10–q90, coût).
+// The four run KPIs (ruptures prévues, MASE, couverture q10–q90, coût). Alerts live in the
+// alert summary bar above them.
 // Backtest is "always visible" per issue #6: reuse this on every screen that needs it.
 
 import { KpiCards } from './kpi-cards';
@@ -9,50 +10,87 @@ import type { Run } from '@/lib/types';
 
 const pct = new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: 0 });
 const dec = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
-const usd = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
+const usd = new Intl.NumberFormat('fr-FR', {
+  style: 'currency',
+  currency: 'USD',
+  maximumFractionDigits: 2,
+});
 
 export function RunKpiCards({ run, className }: { run: Run | undefined; className?: string }) {
   if (!run) return <LoadingState rows={1} className={className} />;
   const stockouts = run.alerts.filter((a) => a.days_to_stockout !== null);
-  const soonest = stockouts.length ? Math.min(...stockouts.map((a) => a.days_to_stockout as number)) : null;
+  const soonest = stockouts.length
+    ? Math.min(...stockouts.map((a) => a.days_to_stockout as number))
+    : null;
   const nStores = new Set(stockouts.flatMap((a) => a.store_ids)).size;
   const bt = run.backtest;
+  const coverageOk = bt ? bt.coverage_80 >= 0.7 && bt.coverage_80 <= 0.9 : false;
   return (
     <KpiCards
       className={className}
       items={[
         {
-          label: 'Alertes',
-          value: run.stockout_alerts?.length ?? run.alerts.length,
-          hint: run.alerts[0]?.message ?? 'Aucune alerte',
-        },
-        {
-          label: 'Ruptures prévues',
+          label: 'Magasins en rupture prévue',
+          term: 'jours_rupture',
           value: nStores,
-          hint: soonest !== null ? `magasins, la première dans ${soonest} jours` : 'aucune sur 28 jours',
-          sub: 'Stock simulé (M5 ne contient que des ventes)',
+          hint: soonest !== null ? `la première dans ${soonest} jours` : 'aucune sur 28 jours',
+          help: (
+            <>
+              Magasins dont le stock tombera à zéro dans les 28 prochains jours si la demande suit
+              la prévision médiane. Stock simulé : M5 ne contient que des ventes.
+            </>
+          ),
+          sub: `${run.stockout_alerts?.length ?? run.alerts.length} alerte(s) levée(s) sans question posée`,
         },
         {
-          label: 'Erreur face au naïf (MASE)',
+          label: 'Erreur face au naïf',
+          term: 'mase',
           value: bt ? dec.format(bt.mase) : '—',
-          hint: bt ? (bt.mase < 1 ? 'Meilleur que le naïf saisonnier' : 'Pire que le naïf saisonnier') : 'Backtest en cours',
-          sub: bt ? `WQL ${dec.format(bt.wql)} · ${bt.n_series} séries, 28 jours cachés` : undefined,
+          hint: bt
+            ? bt.mase < 1
+              ? `${pct.format(1 - bt.mase)} d’erreur en moins`
+              : 'pire que le naïf'
+            : 'backtest en cours',
+          tone: bt ? (bt.mase < 1 ? 'good' : 'bad') : undefined,
+          help: (
+            <>
+              MASE mesuré sur le backtest : 28 jours cachés au modèle. Sous 1, la prévision bat le
+              naïf saisonnier.
+            </>
+          ),
+          sub: bt ? `${bt.n_series} séries · WQL ${dec.format(bt.wql)}` : undefined,
         },
         {
           label: 'Couverture q10–q90',
+          term: 'couverture',
           value: bt ? pct.format(bt.coverage_80) : '—',
-          hint: 'Cible : 80 % (entre 70 et 90 %)',
-          sub: bt ? `${bt.n_series} séries` : undefined,
+          hint: 'cible 80 % (70–90 %)',
+          tone: bt ? (coverageOk ? 'good' : 'warn') : undefined,
+          sub: bt ? `Mesurée sur ${bt.n_series} séries, 28 jours cachés` : undefined,
         },
         {
           label: 'Coût de l’exécution',
+          term: 'execution',
           value: usd.format(run.cost_usd),
-          hint: `${run.timeline.length} étapes tracées`,
-          sub: run.langfuse_trace_url ? (
-            <a href={run.langfuse_trace_url} target="_blank" rel="noreferrer" className="underline">
-              Trace Langfuse
+          hint: run.langfuse_trace_url ? (
+            <a
+              href={run.langfuse_trace_url}
+              target="_blank"
+              rel="noreferrer"
+              className="text-primary underline-offset-4 hover:underline"
+            >
+              Voir la trace Langfuse
             </a>
-          ) : undefined,
+          ) : (
+            `${run.timeline.length} étapes tracées`
+          ),
+          help: (
+            <>
+              Somme des appels aux modèles pour cette exécution, tracés dans Langfuse (durée,
+              jetons, coût par étape).
+            </>
+          ),
+          sub: `${run.timeline.length} étapes tracées`,
         },
       ]}
     />

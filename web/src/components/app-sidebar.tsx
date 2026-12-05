@@ -1,9 +1,16 @@
 'use client';
 
 // Adapted from the shadcn `dashboard-01` block (app-sidebar + nav-main).
-// Nav: Logistique · Magasins (10 stores grouped by state) · Agents.
+// Nav: Logistique · Carte · Graphe · Magasins (10 stores grouped by state) · Agents.
 
-import { BotIcon, NetworkIcon, StoreIcon, WarehouseIcon } from 'lucide-react';
+import {
+  BotIcon,
+  MapIcon,
+  NetworkIcon,
+  StoreIcon,
+  WarehouseIcon,
+  WorkflowIcon,
+} from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type * as React from 'react';
@@ -24,7 +31,7 @@ import {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
 } from '@/components/ui/sidebar';
-import { STATE_COLORS, STATE_LABELS, STATES, STORES_BY_STATE } from '@/lib/constants';
+import { STATES, STATE_COLORS, STATE_LABELS, STORES_BY_STATE, STORE_INFO } from '@/lib/constants';
 
 export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
   const pathname = usePathname();
@@ -62,6 +69,30 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  tooltip="Carte des décisions"
+                  isActive={pathname.startsWith('/carte')}
+                >
+                  <Link href={hrefWithRun('/carte')}>
+                    <MapIcon />
+                    <span>Carte des décisions</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  tooltip="Graphe des décisions"
+                  isActive={pathname.startsWith('/graphe')}
+                >
+                  <Link href={hrefWithRun('/graphe')}>
+                    <WorkflowIcon />
+                    <span>Graphe des décisions</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
                 <SidebarMenuButton tooltip="Magasins" isActive={pathname.startsWith('/magasins')}>
                   <StoreIcon />
                   <span>Magasins</span>
@@ -77,10 +108,15 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
                           <Link href={hrefWithRun(`/magasins/${store}`)}>
                             <span
                               className="size-2 shrink-0 rounded-full"
-                              style={{ backgroundColor: STATE_COLORS[state].hex }}
+                              style={{
+                                backgroundColor: STATE_COLORS[state].hex,
+                              }}
                               aria-hidden
                             />
-                            <span className="num">{store}</span>
+                            <span className="truncate">{STORE_INFO[store].city}</span>
+                            <span className="ml-auto font-mono text-[0.7rem] text-muted-foreground">
+                              {store}
+                            </span>
                             <span className="sr-only">{STATE_LABELS[state]}</span>
                           </Link>
                         </SidebarMenuSubButton>
@@ -90,7 +126,11 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
                 </SidebarMenuSub>
               </SidebarMenuItem>
               <SidebarMenuItem>
-                <SidebarMenuButton asChild tooltip="Agents" isActive={pathname.startsWith('/agents')}>
+                <SidebarMenuButton
+                  asChild
+                  tooltip="Agents"
+                  isActive={pathname.startsWith('/agents')}
+                >
                   <Link href={hrefWithRun('/agents')}>
                     <BotIcon />
                     <span>Agents</span>

@@ -8,15 +8,19 @@ import { useMemo, useState } from 'react';
 import { DecisionPanel } from '@/components/decisions/decision-panel';
 import { FlowGraphLegend, FlowGraphView } from '@/components/graph/flow-graph';
 import { useRunContext } from '@/components/providers/run-context';
-import { ReliabilityBadge, StateBadge, StatusBadge } from '@/components/shared/badges';
-import { dataTableColumnHelper, DataTable, type DataTableColumn } from '@/components/shared/data-table';
+import { ReliabilityBadge } from '@/components/shared/badges';
+import {
+  dataTableColumnHelper,
+  DataTable,
+  type DataTableColumn,
+} from '@/components/shared/data-table';
 import { KpiCards } from '@/components/shared/kpi-cards';
 import { formatQty } from '@/components/shared/qty-range';
 import { EmptyState, ErrorState, LoadingState } from '@/components/shared/states';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useFlowGraph, useStoreSummary } from '@/hooks/queries';
-import { deptLabel, stateOfStore, STATE_LABELS } from '@/lib/constants';
+import { deptLabel, stateOfStore, storeLongLabel } from '@/lib/constants';
 import type { DeptSummary, FlowEdge, StoreSummary } from '@/lib/types';
 
 import { DaysToStockout, DemandCell, GapCell, isAtRisk } from './cells';
@@ -40,7 +44,9 @@ const deptColumns: DataTableColumn<DeptSummary>[] = [
     header: 'Stock',
     cell: ({ row }) =>
       row.original.stock_known === false ? (
-        <span className="text-muted-foreground" title="Pas encore fourni par l’API">—</span>
+        <span className="text-muted-foreground" title="Pas encore fourni par l’API">
+          —
+        </span>
       ) : (
         <span className="num font-semibold">{formatQty(row.original.on_hand)}</span>
       ),
@@ -49,7 +55,9 @@ const deptColumns: DataTableColumn<DeptSummary>[] = [
     header: 'Demande 28 j (médiane · q90)',
     cell: ({ row }) =>
       row.original.stock_known === false ? (
-        <span className="text-muted-foreground" title="Pas encore fourni par l’API">—</span>
+        <span className="text-muted-foreground" title="Pas encore fourni par l’API">
+          —
+        </span>
       ) : (
         <DemandCell median={row.original.demand_median} q90={row.original.demand_q90} />
       ),
@@ -58,7 +66,9 @@ const deptColumns: DataTableColumn<DeptSummary>[] = [
     header: 'Écart stock − demande',
     cell: ({ row }) =>
       row.original.stock_known === false ? (
-        <span className="text-muted-foreground" title="Pas encore fourni par l’API">—</span>
+        <span className="text-muted-foreground" title="Pas encore fourni par l’API">
+          —
+        </span>
       ) : (
         <GapCell median={row.original.gap_median} q90={row.original.gap_q90} />
       ),
@@ -75,7 +85,13 @@ const deptColumns: DataTableColumn<DeptSummary>[] = [
   col.accessor('n_items_at_risk', {
     header: 'Produits à risque',
     cell: ({ row }) => (
-      <span className={row.original.n_items_at_risk > 0 ? 'num font-semibold text-unreliable' : 'num text-muted-foreground'}>
+      <span
+        className={
+          row.original.n_items_at_risk > 0
+            ? 'num font-semibold text-unreliable'
+            : 'num text-muted-foreground'
+        }
+      >
         {row.original.n_items_at_risk}
       </span>
     ),
@@ -99,13 +115,18 @@ function StoreKpis({ summary }: { summary: StoreSummary }) {
         {
           label: 'Rayons à risque',
           value: `${atRisk.length} / ${depts.length}`,
-          hint: atRisk.length ? atRisk.map((d) => deptLabel(d.dept_id)).join(', ') : 'Aucun rayon à risque',
+          hint: atRisk.length
+            ? atRisk.map((d) => deptLabel(d.dept_id)).join(', ')
+            : 'Aucun rayon à risque',
           sub: `${itemsAtRisk} produits en besoin`,
         },
         {
           label: 'Ruptures prévues < 14 j',
           value: soon.length,
-          hint: soonest !== null ? `rayons, le premier dans ${soonest} jours` : 'aucune dans les 14 jours',
+          hint:
+            soonest !== null
+              ? `rayons, le premier dans ${soonest} jours`
+              : 'aucune dans les 14 jours',
           sub: 'Stock simulé (M5 ne contient que des ventes)',
         },
         {
@@ -125,7 +146,7 @@ function StoreKpis({ summary }: { summary: StoreSummary }) {
 
 export function StoreView({ storeId }: { storeId: string }) {
   const router = useRouter();
-  const { runId, run, hrefWithRun, error: runError, isLoading: runLoading } = useRunContext();
+  const { runId, hrefWithRun, error: runError, isLoading: runLoading } = useRunContext();
   const state = stateOfStore(storeId);
   const summary = useStoreSummary(runId, storeId);
   const stateGraph = useFlowGraph(runId, { state });
@@ -145,7 +166,9 @@ export function StoreView({ storeId }: { storeId: string }) {
     const keep = (e: FlowEdge) => deptFilter === 'all' || e.dept_id === deptFilter;
     const inc = data.incoming.filter(keep);
     const out = data.outgoing.filter(keep);
-    const depts = Array.from(new Set([...data.incoming, ...data.outgoing].map((e) => e.dept_id))).sort();
+    const depts = Array.from(
+      new Set([...data.incoming, ...data.outgoing].map((e) => e.dept_id)),
+    ).sort();
     return {
       incoming: inc,
       outgoing: out,
@@ -159,13 +182,8 @@ export function StoreView({ storeId }: { storeId: string }) {
       <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="num text-3xl font-semibold tracking-tight">Magasin {storeId}</h1>
-          <StateBadge state={state} full />
-          {run && <StatusBadge status={run.status} />}
         </div>
-        <p className="text-muted-foreground">
-          Vue directeur de magasin · {STATE_LABELS[state]}
-          {run && <> · aujourd’hui rejoué : <span className="num">{run.as_of}</span></>}
-        </p>
+        <p className="text-muted-foreground">{storeLongLabel(storeId)}</p>
       </div>
     </div>
   );
@@ -182,7 +200,10 @@ export function StoreView({ storeId }: { storeId: string }) {
     return (
       <div className="flex flex-col gap-6">
         {header}
-        <EmptyState title="Aucune exécution" description="Lancez une exécution pour voir les prévisions de ce magasin." />
+        <EmptyState
+          title="Aucune exécution"
+          description="Lancez une exécution pour voir les prévisions de ce magasin."
+        />
       </div>
     );
   }
@@ -194,7 +215,11 @@ export function StoreView({ storeId }: { storeId: string }) {
       {summary.isLoading || !runId ? (
         <LoadingState label="Chargement du magasin…" rows={4} />
       ) : summary.error ? (
-        <ErrorState title="Impossible de charger le magasin" error={summary.error} onRetry={() => summary.refetch()} />
+        <ErrorState
+          title="Impossible de charger le magasin"
+          error={summary.error}
+          onRetry={() => summary.refetch()}
+        />
       ) : !data ? null : (
         <>
           <StoreKpis summary={data} />
@@ -202,20 +227,22 @@ export function StoreView({ storeId }: { storeId: string }) {
           <Card>
             <CardHeader>
               <CardTitle>Rayons</CardTitle>
-              <CardDescription>
-                Stock simulé contre demande prévue sur 28 jours (médiane · q90). En rouge : rupture avant 14 jours.
-                Cliquez sur un rayon pour voir ses produits.
-              </CardDescription>
+              <CardDescription>Cliquez sur un rayon pour voir ses produits.</CardDescription>
             </CardHeader>
             <CardContent>
               {data.depts.length === 0 ? (
-                <EmptyState title="Aucun rayon" description="La chaîne de prévision n’a pas encore produit de signaux." />
+                <EmptyState
+                  title="Aucun rayon"
+                  description="La chaîne de prévision n’a pas encore produit de signaux."
+                />
               ) : (
                 <DataTable
                   data={data.depts}
                   columns={deptColumns}
                   getRowId={(d) => d.dept_id}
-                  onRowClick={(d) => router.push(hrefWithRun(`/magasins/${storeId}/rayons/${d.dept_id}`))}
+                  onRowClick={(d) =>
+                    router.push(hrefWithRun(`/magasins/${storeId}/rayons/${d.dept_id}`))
+                  }
                   pageSize={10}
                 />
               )}
@@ -226,8 +253,7 @@ export function StoreView({ storeId }: { storeId: string }) {
             <CardHeader>
               <CardTitle>Flux du magasin</CardTitle>
               <CardDescription>
-                Transferts avec les autres magasins du {STATE_LABELS[state]} et commandes fournisseur. Cliquez sur un
-                flux pour l’approuver, le modifier ou le refuser.
+                Cliquez sur un flux pour l’approuver, le modifier ou le refuser.
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
@@ -265,12 +291,26 @@ export function StoreView({ storeId }: { storeId: string }) {
                   <div className="flex flex-col gap-2">
                     <FlowGraphLegend />
                     {localGraph && (
-                      <FlowGraphView graph={localGraph} onEdgeClick={openDecision} className="h-[460px]" />
+                      <FlowGraphView
+                        graph={localGraph}
+                        onEdgeClick={openDecision}
+                        className="h-[460px]"
+                      />
                     )}
                   </div>
                   <div className="flex flex-col gap-5">
-                    <FlowList title="Entrants" direction="in" edges={incoming} onSelect={openDecision} />
-                    <FlowList title="Sortants" direction="out" edges={outgoing} onSelect={openDecision} />
+                    <FlowList
+                      title="Entrants"
+                      direction="in"
+                      edges={incoming}
+                      onSelect={openDecision}
+                    />
+                    <FlowList
+                      title="Sortants"
+                      direction="out"
+                      edges={outgoing}
+                      onSelect={openDecision}
+                    />
                   </div>
                 </div>
               )}

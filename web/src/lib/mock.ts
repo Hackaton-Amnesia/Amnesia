@@ -9,13 +9,20 @@ import {
   STATES,
   STORES,
   STORES_BY_STATE,
+  STORE_INFO,
+  RELIABILITY_LABELS,
   catOfDept,
   deptOfItem,
   stateOfStore,
+  storeLabel,
 } from './constants';
 import type {
   Action,
+  ActionKind,
   AgentCall,
+  AgentInstructions,
+  AgentMessage,
+  AgentMessageResponse,
   AgentModel,
   Alert,
   CreateRunRequest,
@@ -659,6 +666,10 @@ interface MockRunState {
   started_at: number; // run start, wall clock
   reruns: Record<string, Rerun>;
   models: Record<string, string>;
+  /** Steering: agent re-runs triggered by a human instruction (shown in the timeline). */
+  revisions: TimelineStep[];
+  /** Standing instructions in force when the run was created (agent -> text). */
+  instructions: Record<string, string>;
 }
 
 const runs = new Map<string, MockRunState>();
@@ -675,7 +686,7 @@ function defModel(d: AgentDef): string {
 }
 
 function buildTimeline(st: MockRunState, phases: Phase[]): TimelineStep[] {
-  return AGENT_DEFS.filter((d) => phases.includes(d.phase)).map((d) => ({
+  const steps = AGENT_DEFS.filter((d) => phases.includes(d.phase)).map((d) => ({
     step: d.step,
     agent: d.agent,
     started_at: isoAt(st.started_at, d.offset_ms),
@@ -683,8 +694,9 @@ function buildTimeline(st: MockRunState, phases: Phase[]): TimelineStep[] {
     tokens_in: d.tokens_in,
     tokens_out: d.tokens_out,
     cost_usd: d.cost_usd,
-    summary: d.summary,
+    summary: withInstruction(st, d.agent, d.summary),
   }));
+  return [...steps, ...st.revisions];
 }
 
 function computeCost(st: MockRunState): number {
@@ -791,6 +803,8 @@ function newRunState(runId: string, asOf: string, startedAt: number): MockRunSta
     started_at: startedAt,
     reruns: {},
     models: {},
+    revisions: [],
+    instructions: snapshotInstructions(),
   };
 }
 
@@ -807,6 +821,7 @@ function enterAwaitingState(st: MockRunState) {
   st.run.status = 'awaiting_state_approval';
   st.run.timeline = buildTimeline(st, ['chain', 'states']);
   st.run.states = buildStateReports(st.run.run_id);
+  for (const r of Object.values(st.run.states)) r.summary = withInstruction(st, `state_agent_${r.state}`, r.summary);
   const createdAt = isoAt(st.started_at, 29400);
   st.run.actions = TRANSFER_SPECS.map((s) => makeTransfer(st.run.run_id, s, createdAt));
   st.phase_started = Date.now();
@@ -829,14 +844,18 @@ function enterAwaitingSupervisor(st: MockRunState) {
   st.run.actions = [...st.run.actions, ...orders];
   const refused = st.run.actions.filter((a) => a.kind === 'transfer' && a.status === 'rejected');
   st.run.supervisor = {
-    summary: `J’ai lu les 3 rapports d’État et les ${
+    summary: `${st.instructions.supervisor ? `Consigne appliquée : « ${st.instructions.supervisor} ». ` : ''}J’ai lu les 3 rapports d’État et les ${
       st.run.actions.filter((a) => a.kind === 'transfer').length
     } transferts décidés. Les besoins alimentaires (CA_3, TX_3, WI_3) ne peuvent pas être transférés : je propose des commandes fournisseur.${
       refusedTx002
         ? ' Le transfert TX_2 → TX_1 ayant été refusé, j’ajoute une commande pour couvrir TX_1.'
         : ''
     }`,
-    orders: orders.map((o) => o.action_id),
+    orders: [
+      ...orders.map((o) => o.action_id),
+      // orders created earlier by a steering revision (transfer converted to an order)
+      ...st.run.actions.filter((a) => a.kind === 'order' && a.supersedes && !orders.includes(a)).map((a) => a.action_id),
+    ],
     notes: refused.length
       ? `${refused.length} transfert(s) refusé(s) pris en compte. Aucun transfert de nourriture (chaîne du froid).`
       : 'Aucun transfert refusé. Aucun transfert de nourriture (chaîne du froid).',
@@ -1050,6 +1069,7 @@ export const mockApi = {
     });
     const storeSet = new Set<string>(stores);
     const edges = st.run.actions
+      .filter((a) => a.status !== 'superseded')
       .map(actionToEdge)
       .filter((e) => storeSet.has(e.target) && (e.source === SUPPLIER_NODE_ID || storeSet.has(e.source)))
       .filter((e) => !filters.dept_id || e.dept_id === filters.dept_id);
@@ -1070,6 +1090,7 @@ export const mockApi = {
       buildDeptSummary(storeId, d),
     );
     const edges = st.run.actions
+      .filter((a) => a.status !== 'superseded')
       .map(actionToEdge)
       .filter((e) => !filters.dept_id || e.dept_id === filters.dept_id);
     return {
@@ -1116,6 +1137,16 @@ export const mockApi = {
     const st = getState(runId);
     return buildTraceGraph(st);
   },
+
+  // --- Steering (issue #5), implemented in the « Steering mock » section below ---
+  sendAgentMessage: (actionId: string, text: string, by: string) =>
+    mockSteeringApi.sendAgentMessage(actionId, text, by),
+  getAgentThread: (actionId: string) => mockSteeringApi.getAgentThread(actionId),
+  reviseAction: (actionId: string, instruction: string, by: string) =>
+    mockSteeringApi.reviseAction(actionId, instruction, by),
+  getAgentInstructions: (agent: string) => mockSteeringApi.getAgentInstructions(agent),
+  putAgentInstructions: (agent: string, text: string, by: string) =>
+    mockSteeringApi.putAgentInstructions(agent, text, by),
 };
 
 function phasesDone(st: MockRunState): Phase[] {
@@ -1178,7 +1209,7 @@ function buildAgentCalls(st: MockRunState): AgentCall[] {
       tokens_in: tokensIn,
       tokens_out: tokensOut,
       cost_usd: cost,
-      summary: status === 'done' ? d.summary : status === 'running' ? 'En cours…' : 'En attente',
+      summary: status === 'done' ? withInstruction(st, d.agent, d.summary) : status === 'running' ? 'En cours…' : 'En attente',
       langfuse_observation_url: traceUrl(st.trace_id, `obs_${d.agent}_${hashString(d.step) % 10000}`),
     };
   });
@@ -1239,4 +1270,669 @@ function buildTraceGraph(st: MockRunState): TraceGraph {
 export function resetMock(): void {
   runs.clear();
   latestRunId = MOCK_RUN_ID;
+}
+
+// ---------------------------------------------------------------------------
+// Steering mock (issue #5): talk to the agent that proposed an action, revise it, standing
+// instructions. Deterministic French intent parser, no LLM. Policy (AGENTS.md §2): transfers stay
+// in one state, never FOODS; an agent only proposes, the revised action is `pending` again.
+// ---------------------------------------------------------------------------
+
+const agentInstructions = new Map<string, AgentInstructions>();
+/** Conversation per root action: a revised action shares the thread of the action it replaces. */
+const threads = new Map<string, AgentMessage[]>();
+const threadRoot = new Map<string, string>();
+let msgSeq = 0;
+
+const nf = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
+const n0 = (v: number) => nf.format(Math.round(v));
+
+function steeringLatency(): Promise<void> {
+  const ms = 600 + Math.random() * 600;
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function norm(s: string): string {
+  return s
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[’`]/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function escapeRe(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+const WORD_NUMBERS: Record<string, number> = {
+  un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9,
+  dix: 10, quinze: 15, vingt: 20, trente: 30,
+};
+const NUM = '(\\d+|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|quinze|vingt|trente)';
+const toNum = (s: string) => WORD_NUMBERS[s] ?? Number(s.replace(',', '.'));
+
+function rootOf(actionId: string): string {
+  return threadRoot.get(actionId) ?? actionId;
+}
+
+function pushMessage(m: Omit<AgentMessage, 'id' | 'at'>): AgentMessage {
+  const msg: AgentMessage = { ...m, id: `msg_${(++msgSeq).toString().padStart(4, '0')}`, at: new Date().toISOString() };
+  const key = rootOf(m.action_id ?? '');
+  threads.set(key, [...(threads.get(key) ?? []), msg]);
+  return msg;
+}
+
+interface ItemStats {
+  on_hand: number;
+  demand_median: number;
+  demand_q90: number;
+}
+
+/** Stock and 28-day demand of an item in a store (scenario values, else a deterministic estimate). */
+function itemStats(store: string, itemId: string): ItemStats {
+  const dept = deptOfItem(itemId);
+  if ((DEPTS as string[]).includes(dept) && (STORES as string[]).includes(store)) {
+    const it = buildDeptItems(store, dept).find((i) => i.item_id === itemId);
+    if (it) return { on_hand: it.on_hand, demand_median: it.demand_median, demand_q90: it.demand_q90 };
+  }
+  const r = rng(`steer-${store}-${itemId}`);
+  const demand = Math.round((BASE_DEMAND_PER_ITEM[catOfDept(dept)] ?? 100) * (0.6 + r() * 0.8));
+  return {
+    on_hand: Math.round(demand * (1.1 + r() * 0.9)),
+    demand_median: demand,
+    demand_q90: Math.round(demand * 1.25),
+  };
+}
+
+const STORE_TOKENS: { store: string; tokens: string[] }[] = STORES.map((s) => {
+  const info = STORE_INFO[s];
+  return {
+    store: s,
+    tokens: [s.toLowerCase(), s.replace('_', '').toLowerCase(), norm(info.city), norm(info.name)],
+  };
+});
+
+type MentionRole = 'source' | 'target' | 'exclude' | 'at' | 'neutral';
+interface StoreMention {
+  store: string;
+  role: MentionRole;
+  index: number;
+}
+
+function findStoreMentions(t: string): StoreMention[] {
+  const out: StoreMention[] = [];
+  for (const { store, tokens } of STORE_TOKENS) {
+    let best = -1;
+    for (const tok of tokens) {
+      const m = new RegExp(`(^|[^a-z0-9_])${escapeRe(tok)}(?![a-z0-9_])`).exec(t);
+      if (m && (best < 0 || m.index < best)) best = m.index + m[1].length;
+    }
+    if (best < 0) continue;
+    const before = t.slice(Math.max(0, best - 28), best);
+    let role: MentionRole = 'neutral';
+    if (/(pas|sans|evite|eviter|plutot que|au lieu de|sauf|hors|ni|jamais|pas de|pas depuis|pas a)\s+(de |d'|du |depuis |a |la |le )?$/.test(before))
+      role = 'exclude';
+    else if (/(vers|pour|a destination de|livre a|livrer a|destination|envoie a|envoyer a)\s+(la |le |l')?$/.test(before))
+      role = 'target';
+    else if (/(depuis|de|du|d'|a partir de|prends a|prends chez|prendre a|prendre chez|source)\s*$/.test(before))
+      role = 'source';
+    else if (/(a|chez|au|sur)\s+$/.test(before)) role = 'at';
+    out.push({ store, role, index: best });
+  }
+  return out.sort((a, b) => a.index - b.index);
+}
+
+interface Intents {
+  question: boolean;
+  mentions: StoreMention[];
+  toOrder: boolean;
+  toTransfer: boolean;
+  urgent: boolean;
+  service: boolean;
+  factor: number | null;
+  factorLabel: string | null;
+  explicitQty: number | null;
+  safetyDays: number | null;
+}
+
+function parseIntents(raw: string): Intents {
+  const t = norm(raw);
+  const mentions = findStoreMentions(t);
+
+  // Safety stock: « garde 2 semaines de stock », « laisse 10 jours de couverture à Waco »
+  let safetyDays: number | null = null;
+  if (/(garde|garder|conserve|conserver|laisse|laisser|maintien|maintiens|maintenir|couverture|stock de securite|reserve)/.test(t)) {
+    const m = new RegExp(`${NUM}\\s*(semaines?|sem\\b|jours?|j\\b)`).exec(t);
+    if (m) safetyDays = toNum(m[1]) * (m[2].startsWith('s') ? 7 : 1);
+    else if (/stock de securite|couverture/.test(t)) safetyDays = 14;
+  }
+
+  // Service level: « 98 % », « niveau de service », « couvre le q90 »
+  const reduceVerb = /(reduis|reduire|reduit|baisse|baisser|diminue|diminuer|retire|enleve|moins)/;
+  const raiseVerb = /(augmente|augmenter|ajoute|hausse|monte|monter|plus de|rajoute)/;
+  const pct = /(\d+(?:[.,]\d+)?)\s*%/.exec(t);
+  const highPct = pct && toNum(pct[1]) >= 90 && !reduceVerb.test(t) && !raiseVerb.test(t);
+  const service = !!highPct || /niveau de service|taux de service|q95|couvr\w* (le )?q90|prends le q90|pire cas/.test(t);
+
+  // Quantity
+  let factor: number | null = null;
+  let factorLabel: string | null = null;
+  let m: RegExpExecArray | null;
+  if (/moitie|divise par (deux|2)\b/.test(t)) [factor, factorLabel] = [0.5, 'de moitié'];
+  else if ((m = /divise par (\d+)/.exec(t))) [factor, factorLabel] = [1 / Number(m[1]), `divisée par ${m[1]}`];
+  else if (/\bdouble\b|\bdoubler\b|fois deux|x ?2\b/.test(t)) [factor, factorLabel] = [2, 'doublée'];
+  else if (!service && (m = new RegExp(`${reduceVerb.source}\\D{0,24}?(\\d+(?:[.,]\\d+)?)\\s*%`).exec(t)))
+    [factor, factorLabel] = [1 - toNum(m[2]) / 100, `réduite de ${m[2]} %`];
+  else if (!service && (m = new RegExp(`${raiseVerb.source}\\D{0,24}?(\\d+(?:[.,]\\d+)?)\\s*%`).exec(t)))
+    [factor, factorLabel] = [1 + toNum(m[2]) / 100, `augmentée de ${m[2]} %`];
+  else if ((m = /(?:^|\s)-\s?(\d+)\s*%/.exec(t))) [factor, factorLabel] = [1 - Number(m[1]) / 100, `réduite de ${m[1]} %`];
+  else if ((m = /(?:^|\s)\+\s?(\d+)\s*%/.exec(t))) [factor, factorLabel] = [1 + Number(m[1]) / 100, `augmentée de ${m[1]} %`];
+  else if (/(reduis|reduire|baisse|baisser|diminue|diminuer|c'est trop|trop gros|plus petit|plus prudent|sois prudent)/.test(t))
+    [factor, factorLabel] = [0.8, 'réduite de 20 %'];
+  else if (/(augmente|augmenter|davantage|pas assez|plus gros|un peu plus)/.test(t))
+    [factor, factorLabel] = [1.2, 'augmentée de 20 %'];
+
+  let explicitQty: number | null = null;
+  const unitM = /(\d[\d ]*\d|\d)\s*(unites|unite|u\b|pieces|pcs|articles)/.exec(t);
+  const verbM = /(?:mets|met|mettre|passe a|transfere|transferer|envoie|envoyer|commande|commander|limite a|limiter a|plafonne a|seulement|que|a)\s+(\d{2,5})\b(?!\s*(%|jours?|semaines?|j\b|sem\b))/.exec(t);
+  if (unitM) explicitQty = Number(unitM[1].replace(/ /g, ''));
+  else if (verbM) explicitQty = Number(verbM[1]);
+
+  const toOrder =
+    /(commande|fournisseur)/.test(t) && !/(pas de commande|pas en commande|sans commande|pas (de |du )?fournisseur)/.test(t);
+  const toTransfer = /(transfert|transfere|transferer)/.test(t) && !/pas de transfert|pas en transfert/.test(t);
+  const urgent = /(urgent|urgence|express|au plus vite|au plus tot|rapidement|vite)/.test(t);
+
+  const questionWord = /^(pourquoi|combien|comment|quel|quelle|quels|quelles|est-ce|explique|c'est quoi|d'ou|qu'est-ce|que se passe|tu peux expliquer|peux-tu expliquer)/.test(t);
+  const hasQuestion = questionWord || /(pourquoi|explique|combien)/.test(t) || t.endsWith('?');
+  const hasChange =
+    safetyDays !== null || service || factor !== null || explicitQty !== null || toOrder || toTransfer || urgent ||
+    mentions.some((x) => x.role === 'source' || x.role === 'target' || x.role === 'exclude');
+  const question = hasQuestion && (questionWord || !hasChange);
+
+  return { question, mentions, toOrder, toTransfer, urgent, service, factor, factorLabel, explicitQty, safetyDays };
+}
+
+function routeText(a: Action): string {
+  return a.kind === 'transfer'
+    ? `${storeLabel(a.payload.from_store)} → ${storeLabel(a.payload.to_store)}`
+    : `fournisseur → ${storeLabel(a.payload.store_id)}`;
+}
+
+const RELIABILITY_RULE =
+  '« fiable » = MASE < 1 contre le naïf saisonnier et couverture q10–q90 entre 70 et 90 % ; « à surveiller » = une seule des deux ; « pas fiable » = aucune';
+
+/** Original reasoning of the agent (strips earlier revision prefixes). */
+function rootReason(a: Action): string {
+  const parts = a.payload.reason.split(' Proposition initiale : ');
+  return parts[parts.length - 1];
+}
+
+function explain(a: Action, raw: string): string {
+  const t = norm(raw);
+  const p = a.payload;
+  const target = a.kind === 'transfer' ? a.payload.to_store : a.payload.store_id;
+  const ts = itemStats(target, p.item_id);
+  const rel = RELIABILITY_LABELS[p.reliability];
+  const parts: string[] = [];
+
+  if (/(fiab|confiance|sur de|incertitude|q10|backtest|mase)/.test(t)) {
+    parts.push(
+      `La prévision de ${p.item_id} à ${storeLabel(target)} est jugée « ${rel} » par le code, pas par moi : ${RELIABILITY_RULE}.`,
+    );
+    if (p.reliability !== 'reliable')
+      parts.push(`C’est pour ça que je reste prudent : ${n0(p.qty_median)} à la médiane, ${n0(p.qty_q90)} seulement si vous voulez couvrir le q90.`);
+    parts.push(`Mon raisonnement : « ${rootReason(a)} »`);
+    return parts.join(' ');
+  }
+
+  if (a.kind === 'transfer' && /(commande|fournisseur)/.test(t)) {
+    const ss = itemStats(a.payload.from_store, p.item_id);
+    return `Un transfert dans le même État coûte moins cher qu’une commande fournisseur et arrive en 2 à 3 jours : ${storeLabel(a.payload.from_store)} a ${n0(ss.on_hand)} unités pour ${n0(ss.demand_median)} de demande sur 28 jours, l’excédent est déjà là. Si vous préférez quand même, écrivez « passe en commande fournisseur » et je révise.`;
+  }
+
+  if (a.kind === 'transfer') {
+    const ss = itemStats(a.payload.from_store, p.item_id);
+    parts.push(
+      `Je propose ${n0(p.qty_median)} unités de ${p.item_id} de ${storeLabel(a.payload.from_store)} vers ${storeLabel(a.payload.to_store)}.`,
+      `${storeLabel(a.payload.to_store)} a ${n0(ts.on_hand)} en rayon pour une demande prévue de ${n0(ts.demand_median)} sur 28 jours (médiane) et ${n0(ts.demand_q90)} au q90 : il manque ${n0(Math.max(0, ts.demand_median - ts.on_hand))} à la médiane, ${n0(Math.max(0, ts.demand_q90 - ts.on_hand))} au q90.`,
+      `${storeLabel(a.payload.from_store)} a ${n0(ss.on_hand)} en stock pour ${n0(ss.demand_median)} de demande : il peut céder ${n0(Math.max(0, ss.on_hand - ss.demand_median))} unités sans tomber à court à la médiane.`,
+    );
+  } else {
+    const food = catOfDept(deptOfItem(p.item_id)) === 'FOODS';
+    parts.push(
+      `Je propose de commander ${n0(p.qty_median)} unités de ${p.item_id} pour ${storeLabel(a.payload.store_id)} (${n0(p.qty_q90)} pour couvrir le q90).`,
+      `Le magasin a ${n0(ts.on_hand)} en rayon pour ${n0(ts.demand_median)} de demande prévue sur 28 jours.`,
+      food
+        ? 'C’est de l’alimentaire : pas de transfert possible (chaîne du froid), la commande fournisseur est la seule option.'
+        : 'Aucun magasin du même État n’avait d’excédent suffisant, d’où la commande.',
+    );
+  }
+  parts.push(`Fiabilité : ${rel}.`);
+  if (!/(pourquoi|combien)/.test(t)) parts.push(`Mon raisonnement initial : « ${rootReason(a)} »`);
+  parts.push('Pour changer la proposition, dites par exemple « garde 2 semaines de stock », « réduis de 30 % » ou « passe en commande fournisseur ».');
+  return parts.join(' ');
+}
+
+interface Plan {
+  refusal?: string;
+  noChange?: string;
+  sentences: string[];
+  kind: ActionKind;
+  from: string;
+  to: string;
+  med: number;
+  q90: number;
+  urgent: boolean;
+}
+
+function planRevision(a: Action, intents: Intents, force: boolean): Plan {
+  const p = a.payload;
+  const isFood = catOfDept(deptOfItem(p.item_id)) === 'FOODS';
+  const target = a.kind === 'transfer' ? a.payload.to_store : a.payload.store_id;
+  const state = stateOfStore(target);
+  const plan: Plan = {
+    sentences: [],
+    kind: a.kind,
+    from: a.kind === 'transfer' ? a.payload.from_store : '',
+    to: target,
+    med: p.qty_median,
+    q90: p.qty_q90,
+    urgent: !!a.urgent,
+  };
+  const refuse = (msg: string) => ({ ...plan, refusal: msg });
+
+  // 0. Policy: stores of another state, order -> transfer, FOODS transfers.
+  for (const m of intents.mentions) {
+    if (stateOfStore(m.store) !== state && m.role !== 'exclude') {
+      return refuse(
+        `Je ne peux pas faire intervenir ${storeLabel(m.store)} : règle « transferts dans un même État seulement » (${STATE_LABELS[state]} ≠ ${STATE_LABELS[stateOfStore(m.store)]}). Je laisse la proposition inchangée.${a.kind === 'transfer' ? ' Je peux en revanche la passer en commande fournisseur.' : ''}`,
+      );
+    }
+  }
+  const wantsSource = intents.mentions.find((m) => m.role === 'source' || (m.role === 'neutral' && intents.safetyDays === null && m.store !== target && m.store !== plan.from));
+  if (a.kind === 'order' && (intents.toTransfer || wantsSource) && !intents.toOrder) {
+    if (isFood)
+      return refuse(
+        `Pas de transfert pour l’alimentaire (chaîne du froid) : ${p.item_id} passe forcément par une commande fournisseur. Je garde la commande de ${n0(plan.med)} unités.`,
+      );
+    return refuse(
+      'L’étape des transferts entre magasins est close : à ce stade je ne peux que proposer une commande fournisseur. Je peux en ajuster la quantité ou la passer en urgent.',
+    );
+  }
+
+  // 1. Source / target (transfers only).
+  if (plan.kind === 'transfer') {
+    const excluded = intents.mentions.filter((m) => m.role === 'exclude').map((m) => m.store);
+    if (excluded.includes(target))
+      return refuse(
+        `${storeLabel(target)} est le magasin qui tombe en rupture : je ne peux pas l’exclure de son propre réapprovisionnement. Je peux changer le magasin source ou passer en commande fournisseur.`,
+      );
+    const newTarget = intents.mentions.find((m) => m.role === 'target' && m.store !== target);
+    if (newTarget) {
+      plan.sentences.push(`Je livre ${storeLabel(newTarget.store)} au lieu de ${storeLabel(target)} (même État).`);
+      plan.to = newTarget.store;
+    }
+    let newSource: string | null = null;
+    if (wantsSource && wantsSource.store === plan.from && wantsSource.role === 'source')
+      plan.sentences.push(`${storeLabel(plan.from)} est déjà le magasin source de ce transfert.`);
+    if (wantsSource && wantsSource.store !== plan.from) newSource = wantsSource.store;
+    else if (excluded.includes(plan.from)) {
+      const candidates = STORES_BY_STATE[state]
+        .filter((s) => s !== plan.to && s !== plan.from && !excluded.includes(s))
+        .map((s) => {
+          const st = itemStats(s, p.item_id);
+          return { s, avail: st.on_hand - st.demand_median };
+        })
+        .sort((x, y) => y.avail - x.avail);
+      if (!candidates.length || candidates[0].avail <= 0)
+        return refuse(
+          `Aucun autre magasin de ${STATE_LABELS[state]} n’a d’excédent de ${p.item_id} : sans ${storeLabel(plan.from)}, la seule option est une commande fournisseur. Écrivez « passe en commande fournisseur » si vous la voulez.`,
+        );
+      newSource = candidates[0].s;
+    }
+    if (newSource) {
+      if (newSource === plan.to)
+        return refuse(`${storeLabel(newSource)} est déjà le magasin livré : il ne peut pas être aussi la source.`);
+      const ns = itemStats(newSource, p.item_id);
+      const avail = ns.on_hand - ns.demand_median;
+      if (avail <= 0)
+        return refuse(
+          `${storeLabel(newSource)} n’a pas d’excédent de ${p.item_id} (${n0(ns.on_hand)} en stock pour ${n0(ns.demand_median)} de demande sur 28 jours) : le transfert le mettrait lui-même en rupture. Je garde ${storeLabel(plan.from)} comme source.`,
+        );
+      plan.sentences.push(
+        `Je fais partir le transfert de ${storeLabel(newSource)} au lieu de ${storeLabel(plan.from)} : ${n0(ns.on_hand)} en stock pour ${n0(ns.demand_median)} de demande, soit ${n0(avail)} unités cessibles, même État (${STATE_LABELS[state]}).`,
+      );
+      plan.from = newSource;
+    }
+  }
+
+  // 2. Kind: transfer -> order.
+  if (plan.kind === 'transfer' && intents.toOrder) {
+    plan.kind = 'order';
+    plan.sentences.push(
+      `Je transforme le transfert en commande fournisseur livrée à ${storeLabel(plan.to)} : ${storeLabel(plan.from)} garde tout son stock, et la commande passe à l’étape du superviseur (arrêt humain n° 2).`,
+    );
+  }
+
+  // 3. Service level.
+  if (intents.service) {
+    const oldMed = plan.med;
+    const oldQ90 = plan.q90;
+    plan.med = oldQ90;
+    plan.q90 = Math.round(oldQ90 * 1.1);
+    plan.sentences.push(
+      `Pour viser un niveau de service d’environ 98 %, je prends le q90 (${n0(oldQ90)}) comme quantité de base au lieu de la médiane (${n0(oldMed)}), et je monte la borne haute à ${n0(plan.q90)} (≈ q95, q90 × 1,1).`,
+    );
+  }
+
+  // 4. Quantity.
+  if (intents.explicitQty !== null) {
+    if (intents.explicitQty <= 0) return refuse('Une quantité nulle revient à refuser la proposition : utilisez plutôt le bouton « Refuser ».');
+    const ratio = plan.q90 / Math.max(1, plan.med);
+    const oldMed = plan.med;
+    plan.med = intents.explicitQty;
+    plan.q90 = Math.max(plan.med, Math.round(plan.med * ratio));
+    plan.sentences.push(`Je mets ${n0(plan.med)} unités au lieu de ${n0(oldMed)} (q90 recalculé dans le même rapport : ${n0(plan.q90)}).`);
+  } else if (intents.factor !== null) {
+    const oldMed = plan.med;
+    const oldQ90 = plan.q90;
+    plan.med = Math.max(1, Math.round(plan.med * intents.factor));
+    plan.q90 = Math.max(plan.med, Math.round(plan.q90 * intents.factor));
+    plan.sentences.push(`Quantité ${intents.factorLabel} : ${n0(oldMed)} → ${n0(plan.med)} (q90 : ${n0(oldQ90)} → ${n0(plan.q90)}).`);
+  }
+
+  // 5. Safety stock (transfers): at the source = cap ; at the destination = raise.
+  let sourceCapped = false;
+  if (intents.safetyDays !== null) {
+    const days = intents.safetyDays;
+    const at = intents.mentions.find((m) => m.role === 'at' || m.role === 'neutral')?.store;
+    if (plan.kind === 'transfer' && at === plan.to) {
+      const ts = itemStats(plan.to, p.item_id);
+      const needed = Math.max(0, Math.round(ts.demand_q90 + (days * ts.demand_q90) / 28 - ts.on_hand));
+      if (needed > plan.med) {
+        const old = plan.med;
+        plan.med = needed;
+        plan.q90 = Math.max(plan.q90, needed);
+        plan.sentences.push(
+          `Pour que ${storeLabel(plan.to)} garde ${days} jours de couverture après 28 jours de demande au q90 (${n0(ts.demand_q90)}), il lui faut ${n0(needed)} unités : je transfère ${n0(plan.med)} au lieu de ${n0(old)}.`,
+        );
+      } else {
+        plan.sentences.push(`${storeLabel(plan.to)} garde déjà ${days} jours de couverture avec ${n0(plan.med)} unités : je ne change pas la quantité.`);
+      }
+    } else if (plan.kind === 'transfer') {
+      sourceCapped = true;
+      const src = plan.from;
+      const ss = itemStats(src, p.item_id);
+      const keep = Math.round(ss.demand_q90 + (days * ss.demand_q90) / 28);
+      const avail = Math.max(0, ss.on_hand - keep);
+      if (avail <= 0) {
+        plan.kind = 'order';
+        plan.sentences.push(
+          `En gardant ${days} jours de couverture à ${storeLabel(src)} (sa demande q90 sur 28 jours, ${n0(ss.demand_q90)}, plus ${days} jours), il ne reste rien à céder sur ${n0(ss.on_hand)} en stock : je passe par une commande fournisseur de ${n0(plan.med)} unités vers ${storeLabel(plan.to)}.`,
+        );
+      } else if (plan.med > avail || plan.q90 > avail) {
+        const oldMed = plan.med;
+        const oldQ90 = plan.q90;
+        plan.med = Math.min(plan.med, avail);
+        plan.q90 = Math.min(plan.q90, avail);
+        plan.sentences.push(
+          `Je garde ${days} jours de couverture à ${storeLabel(src)} : ${n0(keep)} unités restent en rayon (demande q90 sur 28 jours ${n0(ss.demand_q90)} + ${days} jours) sur ${n0(ss.on_hand)}, donc je transfère ${n0(plan.med)} au lieu de ${n0(oldMed)} (q90 : ${n0(plan.q90)} au lieu de ${n0(oldQ90)}).`,
+        );
+        if (plan.med < oldMed)
+          plan.sentences.push(`Il manquera ${n0(oldMed - plan.med)} unités à ${storeLabel(plan.to)} à la médiane : le superviseur pourra les couvrir par une commande.`);
+      } else {
+        plan.sentences.push(
+          `${storeLabel(src)} garde déjà ${days} jours de couverture après le transfert (${n0(ss.on_hand - plan.q90)} restants pour ${n0(keep)} nécessaires) : la quantité est compatible.`,
+        );
+      }
+    } else {
+      plan.sentences.push('Une commande fournisseur ne prélève rien sur les magasins : la couverture des autres magasins est intacte.');
+    }
+  }
+
+  // 6. Availability at the source after quantity changes.
+  if (plan.kind === 'transfer' && !sourceCapped) {
+    const ss = itemStats(plan.from, p.item_id);
+    const avail = Math.max(0, ss.on_hand - ss.demand_median);
+    if (plan.med > avail) {
+      plan.sentences.push(
+        `Attention : ${storeLabel(plan.from)} ne peut céder que ${n0(avail)} unités sans tomber à court (${n0(ss.on_hand)} en stock, ${n0(ss.demand_median)} de demande) : je plafonne à ${n0(avail)} ; les ${n0(plan.med - avail)} restantes pourront passer en commande fournisseur au superviseur.`,
+      );
+      plan.med = avail;
+      plan.q90 = Math.max(plan.q90 > avail ? avail : plan.q90, plan.med);
+    }
+  }
+
+  // 7. Urgent.
+  if (intents.urgent && !plan.urgent) {
+    plan.urgent = true;
+    plan.sentences.push(
+      plan.kind === 'order'
+        ? 'Je la passe en urgent : livraison fournisseur sous 48 h au lieu de 5 jours, surcoût estimé +18 %.'
+        : 'Je le passe en express : transfert sous 24 h au lieu de 3 jours, surcoût estimé +12 %.',
+    );
+  }
+
+  const changed =
+    plan.kind !== a.kind ||
+    plan.med !== p.qty_median ||
+    plan.q90 !== p.qty_q90 ||
+    plan.to !== target ||
+    plan.urgent !== !!a.urgent ||
+    (a.kind === 'transfer' && plan.from !== a.payload.from_store);
+  if (plan.med <= 0) return refuse('Il ne resterait rien à transférer : je préfère que vous refusiez la proposition ou la passiez en commande.');
+
+  if (!changed) {
+    if (plan.sentences.length && !force) return { ...plan, noChange: `${plan.sentences.join(' ')} Je ne change donc rien à la proposition.` };
+    const oldMed = plan.med;
+    const oldQ90 = plan.q90;
+    plan.med = Math.max(1, Math.round(plan.med * 0.85));
+    plan.q90 = Math.max(plan.med, Math.round(plan.q90 * 0.85));
+    plan.sentences.push(
+      `Je n’ai pas reconnu de consigne chiffrée : j’applique une révision prudente de −15 % (${n0(oldMed)} → ${n0(plan.med)}, q90 : ${n0(oldQ90)} → ${n0(plan.q90)}) et je cite votre consigne dans la justification.`,
+    );
+  }
+  return plan;
+}
+
+function nextRevisionId(st: MockRunState, actionId: string): string {
+  const base = actionId.replace(/_r\d+$/, '');
+  const n = st.run.actions.filter((x) => x.action_id.startsWith(`${base}_r`)).length + 1;
+  return `${base}_r${n}`;
+}
+
+function applyRevision(st: MockRunState, old: Action, plan: Plan, instruction: string, by: string, startedAt: number): Action {
+  const now = new Date().toISOString();
+  const id = nextRevisionId(st, old.action_id);
+  const p = old.payload;
+  const reason = `Révisé à la demande de ${by} : « ${instruction} ». ${plan.sentences.join(' ')} Proposition initiale : ${rootReason(old)}`;
+  const common = {
+    item_id: p.item_id,
+    qty_median: plan.med,
+    qty_q90: Math.max(plan.q90, plan.med),
+    reason,
+    forecast_id: p.forecast_id,
+    reliability: p.reliability,
+    proposed_by: p.proposed_by,
+  };
+  const base = {
+    action_id: id,
+    run_id: old.run_id,
+    status: 'pending' as const,
+    created_at: now,
+    decided_at: null,
+    decided_by: null,
+    qty_final: null,
+    supersedes: old.action_id,
+    superseded_by: null,
+    instruction,
+    urgent: plan.urgent,
+  };
+  const revised: Action =
+    plan.kind === 'transfer'
+      ? { ...base, kind: 'transfer', payload: { kind: 'transfer', ...common, from_store: plan.from, to_store: plan.to } }
+      : { ...base, kind: 'order', payload: { kind: 'order', ...common, store_id: plan.to } };
+
+  old.status = 'superseded';
+  old.superseded_by = id;
+  old.decided_at = now;
+  old.decided_by = by;
+  const idx = st.run.actions.findIndex((x) => x.action_id === old.action_id);
+  st.run.actions.splice(idx + 1, 0, revised);
+  threadRoot.set(id, rootOf(old.action_id));
+
+  const state = stateOfStore(plan.to);
+  const report = st.run.states[state];
+  if (report && revised.kind === 'transfer' && !report.transfers.includes(id)) report.transfers.push(id);
+  if (st.run.supervisor && revised.kind === 'order' && old.kind === 'order') st.run.supervisor.orders.push(id);
+
+  // Observability: the re-run of the agent appears in the timeline (and its cost in the run cost).
+  const duration = Date.now() - startedAt;
+  st.revisions.push({
+    step: `Révision ${old.action_id} → ${id}`,
+    agent: p.proposed_by,
+    started_at: new Date(startedAt).toISOString(),
+    duration_ms: duration,
+    tokens_in: 1850 + instruction.length * 2,
+    tokens_out: 260 + plan.sentences.join(' ').length / 4,
+    cost_usd: 0.012,
+    summary: `Consigne de ${by} : « ${instruction} » → ${id}`,
+  });
+  st.run.timeline = [...st.run.timeline, st.revisions[st.revisions.length - 1]];
+
+  // The checkpoint stays open while something is pending at this stage.
+  const stageKind = old.kind;
+  const pendingAtStage = st.run.actions.some((x) => x.kind === stageKind && x.status === 'pending');
+  if (!pendingAtStage) {
+    if (stageKind === 'transfer' && st.run.status === 'awaiting_state_approval') enterSupervising(st);
+    else if (stageKind === 'order' && st.run.status === 'awaiting_supervisor_approval') enterDone(st);
+  }
+  st.run.cost_usd = computeCost(st);
+  return revised;
+}
+
+function steeringBlocker(st: MockRunState, a: Action): string | null {
+  if (a.status === 'superseded')
+    return `Cette proposition a déjà été remplacée par ${a.superseded_by ?? 'une révision'} : écrivez-moi sur la nouvelle.`;
+  if (a.status !== 'pending') return 'Cette proposition est déjà décidée : je ne peux plus la réviser.';
+  const stageOk =
+    (a.kind === 'transfer' && st.run.status === 'awaiting_state_approval') ||
+    (a.kind === 'order' && st.run.status === 'awaiting_supervisor_approval');
+  return stageOk ? null : 'Ce n’est pas l’étape de validation de cette proposition : je ne peux pas la réviser maintenant.';
+}
+
+function standingNote(agent: string): string {
+  const ins = agentInstructions.get(agent);
+  return ins?.text.trim() ? ` (Consigne permanente v${ins.version} prise en compte : « ${ins.text.trim()} ».)` : '';
+}
+
+function introMessage(a: Action): AgentMessage {
+  return {
+    id: `intro_${a.action_id}`,
+    action_id: a.action_id,
+    agent: a.payload.proposed_by,
+    role: 'agent',
+    text: `${a.kind === 'transfer' ? 'Je propose de transférer' : 'Je propose de commander'} ${n0(a.payload.qty_median)} unités de ${a.payload.item_id} (${routeText(a)}), ${n0(a.payload.qty_q90)} pour couvrir le q90. ${rootReason(a)} Posez-moi une question ou donnez-moi une consigne.`,
+    at: a.created_at,
+  };
+}
+
+async function steer(
+  actionId: string,
+  text: string,
+  by: string,
+  force: boolean,
+): Promise<AgentMessageResponse> {
+  const startedAt = Date.now();
+  const instruction = text.trim();
+  if (!instruction) throw new MockHttpError(422, 'Message vide');
+  const { st, action } = findAction(actionId);
+  const agent = action.payload.proposed_by;
+  pushMessage({ action_id: actionId, agent, role: 'human', by, text: instruction });
+  await steeringLatency();
+
+  const intents = parseIntents(instruction);
+  let replyText: string;
+  let revised: Action | null = null;
+  const blocker = steeringBlocker(st, action);
+
+  if (intents.question && !force) {
+    replyText = explain(action, instruction);
+  } else if (blocker) {
+    if (force) throw new MockHttpError(409, blocker);
+    replyText = blocker;
+  } else {
+    const plan = planRevision(action, intents, force);
+    if (plan.refusal) {
+      if (force) throw new MockHttpError(422, plan.refusal);
+      replyText = plan.refusal;
+    } else if (plan.noChange) {
+      replyText = plan.noChange;
+    } else {
+      revised = applyRevision(st, action, plan, instruction, by, startedAt);
+      replyText = `${plan.sentences.join(' ')} Nouvelle proposition ${revised.action_id} (${routeText(revised)}) en attente de votre validation.${standingNote(agent)}`;
+    }
+  }
+  const reply = pushMessage({
+    action_id: actionId,
+    agent,
+    role: 'agent',
+    text: replyText,
+    ...(revised ? { revised_action_id: revised.action_id } : {}),
+  });
+  return { reply: clone(reply), revised_action_id: revised?.action_id ?? null, revised_action: revised ? clone(revised) : null };
+}
+
+export const mockSteeringApi = {
+  sendAgentMessage(actionId: string, text: string, by: string): Promise<AgentMessageResponse> {
+    return steer(actionId, text, by, false);
+  },
+
+  async getAgentThread(actionId: string): Promise<AgentMessage[]> {
+    await mockLatency();
+    const { st, action } = findAction(actionId);
+    const root = rootOf(actionId);
+    const first = st.run.actions.find((x) => x.action_id === root) ?? action;
+    return clone([introMessage(first), ...(threads.get(root) ?? [])]);
+  },
+
+  async reviseAction(actionId: string, instruction: string, by: string): Promise<Action> {
+    const res = await steer(actionId, instruction, by, true);
+    if (!res.revised_action) throw new MockHttpError(422, res.reply.text);
+    return res.revised_action;
+  },
+
+  async getAgentInstructions(agent: string): Promise<AgentInstructions> {
+    await mockLatency();
+    return clone(agentInstructions.get(agent) ?? { agent, text: '', by: '', updated_at: '', version: 0 });
+  },
+
+  async putAgentInstructions(agent: string, text: string, by: string): Promise<AgentInstructions> {
+    await mockLatency();
+    const prev = agentInstructions.get(agent);
+    const next: AgentInstructions = {
+      agent,
+      text: text.trim(),
+      by,
+      updated_at: new Date().toISOString(),
+      version: (prev?.version ?? 0) + 1,
+    };
+    agentInstructions.set(agent, next);
+    return clone(next);
+  },
+};
+
+/** Snapshot of the standing instructions, taken when a run is created (applied to that run). */
+function snapshotInstructions(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [agent, ins] of agentInstructions) if (ins.text.trim()) out[agent] = ins.text.trim();
+  return out;
+}
+
+function withInstruction(st: MockRunState, agent: string, summary: string): string {
+  const ins = st.instructions[agent];
+  return ins ? `${summary} · consigne appliquée : « ${ins} »` : summary;
 }

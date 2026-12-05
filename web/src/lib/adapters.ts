@@ -83,6 +83,10 @@ export interface ApiAction {
   decision: DecisionKind | null;
   decided_by: string;
   decided_at: string | null;
+  // Steering (proposed, issue #5): absent until the backend ships revisions.
+  supersedes?: string | null;
+  superseded_by?: string | null;
+  instruction?: string | null;
 }
 
 export interface ApiStateReport {
@@ -138,6 +142,9 @@ export interface ApiRun {
   langfuse_trace_url: string | null;
   stock_source: string;
   mock: boolean;
+  /** Which engine stages are real or placeholders (api/ports.py): forecast / agents -> 'real' | 'stub'. */
+  stages?: Record<string, string>;
+  error?: string | null;
 }
 
 export interface ApiRunSummary {
@@ -199,6 +206,9 @@ export function adaptAction(a: ApiAction, createdAt?: string): Action {
     state_id: asState(a.state_id),
     cat_id: a.cat_id,
     series_id: a.series_id,
+    supersedes: a.supersedes ?? null,
+    superseded_by: a.superseded_by ?? null,
+    instruction: a.instruction ?? null,
   };
   const common = {
     item_id: a.item_id,
@@ -213,13 +223,26 @@ export function adaptAction(a: ApiAction, createdAt?: string): Action {
     return {
       ...base,
       kind: 'transfer',
-      payload: { kind: 'transfer', ...common, from_store: a.from_store ?? '', to_store: a.to_store ?? '' },
+      payload: {
+        kind: 'transfer',
+        ...common,
+        from_store: a.from_store ?? '',
+        to_store: a.to_store ?? '',
+      },
     };
   }
-  return { ...base, kind: 'order', payload: { kind: 'order', ...common, store_id: a.store_id ?? '' } };
+  return {
+    ...base,
+    kind: 'order',
+    payload: { kind: 'order', ...common, store_id: a.store_id ?? '' },
+  };
 }
 
-const RELIABILITY_RANK: Record<Reliability, number> = { reliable: 0, watch: 1, unreliable: 2 };
+const RELIABILITY_RANK: Record<Reliability, number> = {
+  reliable: 0,
+  watch: 1,
+  unreliable: 2,
+};
 
 function severityOf(days: number): Alert['severity'] {
   return days <= 7 ? 'high' : days <= 14 ? 'medium' : 'low';
@@ -258,7 +281,8 @@ export function adaptAlerts(raw: ApiAlert[]): Alert[] {
       item_id: items.length === 1 ? items[0] : null,
       days_to_stockout: first.days_to_stockout,
       // the soonest stock-out drives the banner; worst reliability is surfaced if it is worse
-      reliability: RELIABILITY_RANK[worst] > RELIABILITY_RANK[first.reliability] ? worst : first.reliability,
+      reliability:
+        RELIABILITY_RANK[worst] > RELIABILITY_RANK[first.reliability] ? worst : first.reliability,
       severity: severityOf(first.days_to_stockout),
       message: `Rupture prévue ${wherePhrase(state, stores)} d’ici ${first.days_to_stockout} jours${what}`,
       series_ids: sorted.map((a) => a.series_id),
@@ -292,7 +316,9 @@ function adaptTimeline(steps: ApiTimelineStep[]): TimelineStep[] {
 }
 
 /** States without a summary have not reported yet: the front expects them absent. */
-function adaptStates(states: Record<string, ApiStateReport>): Partial<Record<StateId, StateReport>> {
+function adaptStates(
+  states: Record<string, ApiStateReport>,
+): Partial<Record<StateId, StateReport>> {
   const out: Partial<Record<StateId, StateReport>> = {};
   for (const [k, r] of Object.entries(states)) {
     if (!r.summary && r.transfers.length === 0 && r.alerts.length === 0) continue;
@@ -330,6 +356,8 @@ export function adaptRun(r: ApiRun): Run {
     updated_at: r.updated_at,
     stock_source: r.stock_source,
     mock: r.mock,
+    stages: r.stages ?? {},
+    error: r.error ?? null,
   };
 }
 
@@ -352,7 +380,11 @@ function weekly(ts: string[], values: number[]): { ts: string[]; values: number[
 export function adaptForecast(f: ApiForecast): ForecastResponse {
   let histTs = f.history.ts;
   let histV = f.history.value;
-  let bt = { ts: f.backtest.ts, actual: f.backtest.actual, predicted: f.backtest.median };
+  let bt = {
+    ts: f.backtest.ts,
+    actual: f.backtest.actual,
+    predicted: f.backtest.median,
+  };
   if (f.step === 'week') {
     const h = weekly(histTs, histV);
     histTs = h.ts;
@@ -389,7 +421,12 @@ export function adaptForecast(f: ApiForecast): ForecastResponse {
 // ---------------------------------------------------------------------------
 
 /** Stock and demand are not served by the API yet: KPIs carry alerts only. */
-const NO_STOCK = { on_hand: 0, demand_median: 0, demand_q90: 0, stock_known: false } as const;
+const NO_STOCK = {
+  on_hand: 0,
+  demand_median: 0,
+  demand_q90: 0,
+  stock_known: false,
+} as const;
 
 export function actionToEdge(a: Action): FlowEdge {
   const p = a.payload;
@@ -415,7 +452,11 @@ export function actionToEdge(a: Action): FlowEdge {
 
 function runStates(run: Run): StateId[] {
   const fromAlerts = new Set((run.stockout_alerts ?? []).map((a) => a.state_id));
-  const fromActions = new Set(run.actions.map((a) => stateOfStore(a.kind === 'transfer' ? a.payload.to_store : a.payload.store_id)));
+  const fromActions = new Set(
+    run.actions.map((a) =>
+      stateOfStore(a.kind === 'transfer' ? a.payload.to_store : a.payload.store_id),
+    ),
+  );
   const present = STATES.filter((s) => fromAlerts.has(s) || fromActions.has(s) || run.states[s]);
   return present.length ? present : STATES;
 }
@@ -426,7 +467,10 @@ function storeNode(run: Run, store: string, deptId?: string): FlowNode {
   );
   const days = alerts.map((a) => a.days_to_stockout);
   const outgoing = run.actions.some(
-    (a) => a.kind === 'transfer' && a.payload.from_store === store && (!deptId || deptOfItem(a.payload.item_id) === deptId),
+    (a) =>
+      a.kind === 'transfer' &&
+      a.payload.from_store === store &&
+      (!deptId || deptOfItem(a.payload.item_id) === deptId),
   );
   return {
     id: store,
@@ -443,7 +487,10 @@ function storeNode(run: Run, store: string, deptId?: string): FlowNode {
   };
 }
 
-export function deriveFlowGraph(run: Run, filters: { state?: StateId; dept_id?: string } = {}): FlowGraph {
+export function deriveFlowGraph(
+  run: Run,
+  filters: { state?: StateId; dept_id?: string } = {},
+): FlowGraph {
   const states = filters.state ? [filters.state] : runStates(run);
   const nodes: FlowNode[] = [];
   const storeIds: string[] = [];
@@ -457,7 +504,11 @@ export function deriveFlowGraph(run: Run, filters: { state?: StateId; dept_id?: 
       type: 'state_hub',
       label: STATE_LABELS[state],
       state_id: state,
-      kpis: { ...NO_STOCK, days_to_stockout: days.length ? Math.min(...days) : null, n_alerts: nAlerts },
+      kpis: {
+        ...NO_STOCK,
+        days_to_stockout: days.length ? Math.min(...days) : null,
+        n_alerts: nAlerts,
+      },
       status: nAlerts > 0 ? 'need' : 'ok',
     });
     nodes.push(...stores);
@@ -472,7 +523,9 @@ export function deriveFlowGraph(run: Run, filters: { state?: StateId; dept_id?: 
   const storeSet = new Set(storeIds);
   const edges = run.actions
     .map(actionToEdge)
-    .filter((e) => storeSet.has(e.target) && (e.source === SUPPLIER_NODE_ID || storeSet.has(e.source)))
+    .filter(
+      (e) => storeSet.has(e.target) && (e.source === SUPPLIER_NODE_ID || storeSet.has(e.source)),
+    )
     .filter((e) => !filters.dept_id || e.dept_id === filters.dept_id);
   return { nodes, edges };
 }
@@ -485,9 +538,11 @@ export function deriveFlowGraph(run: Run, filters: { state?: StateId; dept_id?: 
 export function deriveStoreSummary(run: Run, storeId: string, deptId?: string): StoreSummary {
   const edges = run.actions.map(actionToEdge).filter((e) => !deptId || e.dept_id === deptId);
   const deptIds = new Set<string>();
-  for (const a of run.stockout_alerts ?? []) if (a.store_id === storeId) deptIds.add(deptOfItem(a.item_id));
+  for (const a of run.stockout_alerts ?? [])
+    if (a.store_id === storeId) deptIds.add(deptOfItem(a.item_id));
   for (const a of run.actions)
-    if (a.kind === 'transfer' && a.payload.from_store === storeId) deptIds.add(deptOfItem(a.payload.item_id));
+    if (a.kind === 'transfer' && a.payload.from_store === storeId)
+      deptIds.add(deptOfItem(a.payload.item_id));
   const depts: DeptSummary[] = [...deptIds]
     .filter((d) => !deptId || d === deptId)
     .sort()
@@ -528,7 +583,12 @@ export function deriveStoreSummary(run: Run, storeId: string, deptId?: string): 
  */
 export function deriveDeptItems(run: Run, storeId: string, deptId: string): DeptItems {
   const items = new Map<string, DeptItem>();
-  const base = { on_hand: 0, demand_median: 0, demand_q90: 0, stock_known: false };
+  const base = {
+    on_hand: 0,
+    demand_median: 0,
+    demand_q90: 0,
+    stock_known: false,
+  };
   for (const a of run.stockout_alerts ?? []) {
     if (a.store_id !== storeId || deptOfItem(a.item_id) !== deptId) continue;
     const prev = items.get(a.item_id);
@@ -555,7 +615,9 @@ export function deriveDeptItems(run: Run, storeId: string, deptId: string): Dept
       kind: 'surplus',
     });
   }
-  const list = [...items.values()].sort((a, b) => (a.days_to_stockout ?? 999) - (b.days_to_stockout ?? 999));
+  const list = [...items.values()].sort(
+    (a, b) => (a.days_to_stockout ?? 999) - (b.days_to_stockout ?? 999),
+  );
   return { store_id: storeId, dept_id: deptId, items: list };
 }
 
@@ -616,15 +678,21 @@ export function deriveTraceGraph(r: ApiRun): TraceGraph {
     status: r.status === 'failed' ? 'error' : 'ok',
     langfuse_url: url,
   };
-  return { trace_id: r.run_id, langfuse_trace_url: url, nodes: [root, ...children] };
+  return {
+    trace_id: r.run_id,
+    langfuse_trace_url: url,
+    nodes: [root, ...children],
+  };
 }
 
 /** Backend error messages are English: translate the ones a user can hit. */
 export function frenchDetail(status: number, detail: string): string {
   if (status === 409 && /already decided/i.test(detail)) return 'Action déjà décidée.';
-  if (status === 409 && /qty is required/i.test(detail)) return 'Quantité requise pour une modification.';
+  if (status === 409 && /qty is required/i.test(detail))
+    return 'Quantité requise pour une modification.';
   if (status === 404 && /unknown action/i.test(detail)) return 'Action inconnue.';
   if (status === 404 && /unknown run/i.test(detail)) return 'Exécution inconnue.';
-  if (status === 404 && /no finished run/i.test(detail)) return 'Aucune exécution terminée pour l’instant.';
+  if (status === 404 && /no finished run/i.test(detail))
+    return 'Aucune exécution terminée pour l’instant.';
   return detail;
 }

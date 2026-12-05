@@ -83,6 +83,7 @@ const STATUS_RANK: Record<ActionStatus, number> = {
   approved: 1,
   executed_sandbox: 1,
   rejected: 2,
+  superseded: 3,
 };
 
 /** Pending first, then transfers before orders, then by action id. */

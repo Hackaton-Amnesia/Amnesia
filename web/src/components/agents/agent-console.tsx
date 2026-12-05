@@ -1,12 +1,14 @@
 'use client';
 
 import {
+  ActivityIcon,
   BotIcon,
   CalendarIcon,
   ChartGanttIcon,
   DatabaseIcon,
   HandIcon,
   ListIcon,
+  MessageSquareTextIcon,
   NetworkIcon,
   PlayIcon,
   ScanEyeIcon,
@@ -17,6 +19,8 @@ import { toast } from 'sonner';
 
 import { useRunContext } from '@/components/providers/run-context';
 import { StatusBadge } from '@/components/shared/badges';
+import { AgentInstructionsPanel } from '@/components/steering';
+import { LangfuseExplorer } from '@/components/langfuse';
 import { EmptyState, ErrorState, LoadingState } from '@/components/shared/states';
 import { AgentTimeline, CostSummary, type RunningStep } from '@/components/timeline/agent-timeline';
 import { Button } from '@/components/ui/button';
@@ -93,7 +97,10 @@ function RunLauncher({
           toast.success('Exécution lancée', { description: `${run_id} · as_of ${effectiveAsOf}` });
           onRun(run_id);
         },
-        onError: (e) => toast.error('Lancement impossible', { description: e instanceof Error ? e.message : undefined }),
+        onError: (e) =>
+          toast.error('Lancement impossible', {
+            description: e instanceof Error ? e.message : undefined,
+          }),
       },
     );
 
@@ -182,7 +189,12 @@ function RunTabs({ runId, run }: { runId: string; run: Run }) {
     () =>
       (calls.data ?? [])
         .filter((c) => c.status === 'running')
-        .map((c) => ({ agent: c.agent, step: c.step, started_at: c.started_at, duration_ms: c.duration_ms })),
+        .map((c) => ({
+          agent: c.agent,
+          step: c.step,
+          started_at: c.started_at,
+          duration_ms: c.duration_ms,
+        })),
     [calls.data],
   );
 
@@ -201,7 +213,19 @@ function RunTabs({ runId, run }: { runId: string; run: Run }) {
           <ListIcon />
           Appels
         </TabsTrigger>
+        <TabsTrigger value="consignes">
+          <MessageSquareTextIcon />
+          Consignes
+        </TabsTrigger>
+        <TabsTrigger value="langfuse">
+          <ActivityIcon />
+          Langfuse (en direct)
+        </TabsTrigger>
       </TabsList>
+
+      <TabsContent value="langfuse">
+        <LangfuseExplorer runId={runId} />
+      </TabsContent>
 
       <TabsContent value="frise">
         <Card>
@@ -223,7 +247,8 @@ function RunTabs({ runId, run }: { runId: string; run: Run }) {
           <CardHeader>
             <CardTitle>Graphe de la trace Langfuse</CardTitle>
             <CardDescription>
-              Arbre des observations : étapes, générations LLM, appels d’outils. Cliquez un nœud pour son détail.
+              Arbre des observations : étapes, générations LLM, appels d’outils. Cliquez un nœud
+              pour son détail.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -237,13 +262,28 @@ function RunTabs({ runId, run }: { runId: string; run: Run }) {
           <CardHeader>
             <CardTitle>Appels d’agents</CardTitle>
             <CardDescription>
-              Relancez un agent avec un autre modèle : mistral-small-latest pour itérer, mistral-large-4 pour la démo.
+              Relancez un agent avec un autre modèle : mistral-small-latest pour itérer,
+              mistral-large-4 pour la démo.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <AgentCallsTable runId={runId} />
           </CardContent>
         </Card>
+      </TabsContent>
+
+      <TabsContent value="consignes" className="flex flex-col gap-4">
+        <Card>
+          <CardHeader>
+            <CardTitle>Consignes permanentes</CardTitle>
+            <CardDescription>
+              Ce que chaque agent doit toujours respecter, en français. La consigne est ajoutée à
+              son prompt système dès la prochaine exécution ; pour corriger une décision précise,
+              écrivez plutôt à l’agent depuis la décision.
+            </CardDescription>
+          </CardHeader>
+        </Card>
+        <AgentInstructionsPanel />
       </TabsContent>
     </Tabs>
   );
@@ -254,7 +294,11 @@ function TraceGraphPanel({ runId }: { runId: string }) {
   if (trace.isLoading) return <LoadingState label="Chargement de la trace Langfuse…" />;
   if (trace.error)
     return (
-      <ErrorState title="Impossible de charger la trace" error={trace.error} onRetry={() => trace.refetch()} />
+      <ErrorState
+        title="Impossible de charger la trace"
+        error={trace.error}
+        onRetry={() => trace.refetch()}
+      />
     );
   if (!trace.data) return <EmptyState title="Pas encore de trace" />;
   return <TraceGraphView graph={trace.data} />;

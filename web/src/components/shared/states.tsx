@@ -1,7 +1,6 @@
-import { CircleAlertIcon, InboxIcon, type LucideIcon } from 'lucide-react';
+import { CircleAlertIcon, InboxIcon, RotateCcwIcon, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -41,12 +40,14 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        'flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-8 text-center',
+        'flex flex-col items-center justify-center gap-2 rounded-xl bg-muted/40 p-8 text-center',
         className,
       )}
     >
-      <Icon className="size-8 text-muted-foreground" />
-      <p className="font-medium">{title}</p>
+      <span className="flex size-11 items-center justify-center rounded-full bg-background text-muted-foreground shadow-xs">
+        <Icon className="size-5" />
+      </span>
+      <p className="mt-1 font-medium">{title}</p>
       {description && <p className="max-w-md text-sm text-muted-foreground">{description}</p>}
       {action}
     </div>
@@ -66,17 +67,26 @@ export function ErrorState({
 }) {
   const message = error instanceof Error ? error.message : typeof error === 'string' ? error : null;
   return (
-    <Alert variant="destructive" className={className}>
-      <CircleAlertIcon />
-      <AlertTitle>{title}</AlertTitle>
-      <AlertDescription>
-        {message && <p>{message}</p>}
-        {onRetry && (
-          <Button variant="outline" size="sm" className="mt-2" onClick={onRetry}>
-            Réessayer
-          </Button>
-        )}
-      </AlertDescription>
-    </Alert>
+    <div
+      role="alert"
+      className={cn(
+        'flex items-start gap-3 rounded-xl border border-unreliable/20 bg-unreliable/5 p-4',
+        className,
+      )}
+    >
+      <CircleAlertIcon className="mt-0.5 size-5 shrink-0 text-unreliable" />
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <p className="font-medium">{title}</p>
+        <p className="text-sm text-muted-foreground">
+          {message ?? 'Le serveur n’a pas répondu. Réessayez dans un instant.'}
+        </p>
+      </div>
+      {onRetry && (
+        <Button variant="outline" size="sm" className="shrink-0" onClick={onRetry}>
+          <RotateCcwIcon />
+          Réessayer
+        </Button>
+      )}
+    </div>
   );
 }

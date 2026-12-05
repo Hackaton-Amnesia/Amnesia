@@ -1,15 +1,39 @@
-@import "tailwindcss";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Coral (deal 1/3, seed operations-dashboard-stock-control-ed36·1d4e5d42·2026-12-05·r0) · redesign: full
+ * nav: kept shell (sidebar grouped Piloter / Magasins / Agents, breadcrumb bar, ⌘K) · signature: the decision (agent proposes in ink, the human signs; one coral mark for the signed state) · states: loading, empty, error, full
+ * axes: light/grotesk-sans/warm · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 · weakest: V, an app shell keeps its sidebar; varied it by turning KPI tiles into one hairline stat row and cards into ruled lists */
+/* Hallmark · font slot: Hanken Grotesk stands in for General Sans, because Fontshare is a runtime CDN and the projector demo must run offline through next/font */
+/* Hallmark · answered F6 · figures use tabular-nums in the body face; ids and code use Geist Mono, the theme's outlier */
+
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-mono);
-  --font-heading: var(--font-sans);
+  --font-sans: var(--font-body);
+  --font-mono: var(--font-outlier);
+  --font-heading: var(--font-display);
+  --color-paper-2: var(--paper-2);
+  --color-paper-3: var(--paper-3);
+  --color-rule-2: var(--rule-2);
+  --color-signal: var(--signal);
+  --color-signal-strong: var(--signal-strong);
+  --color-board: var(--board);
+  --color-board-foreground: var(--board-foreground);
+  --color-need: var(--need);
+  --color-surplus: var(--surplus);
+  --color-balanced: var(--balanced);
+  --color-agent-supervisor: var(--agent-supervisor);
+  --color-agent-chain: var(--agent-chain);
+  --color-agent-timestral: var(--agent-timestral);
+  --color-agent-dept: var(--agent-dept);
+  --color-map-water: var(--map-water);
+  --color-map-land: var(--map-land);
+  --color-map-night: var(--map-night);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -54,115 +78,197 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* Tokens. Every colour and face in the app resolves here (Coral, light, restrained).
+ * The shadcn variable names are kept so every ui/* component follows. */
 :root {
-  --background: oklch(0.985 0.002 260);
-  --foreground: oklch(0.17 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  /* Amnesia accent: one violet, used for primary actions and focus. */
-  --primary: oklch(0.49 0.22 290);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.49 0.22 290 / 60%);
-  /* chart-1 = accent (forecast), chart-2..4 = states CA/TX/WI, chart-5 = neutral (history) */
-  --chart-1: oklch(0.49 0.22 290);
-  --chart-2: oklch(0.55 0.2 260);
-  --chart-3: oklch(0.67 0.16 65);
-  --chart-4: oklch(0.6 0.13 165);
-  --chart-5: oklch(0.45 0 0);
-  --radius: 0.625rem;
-  /* State colors: same everywhere (badges, graph groups, charts). Hex mirrors in lib/constants.ts */
-  --state-ca: #2563eb;
-  --state-tx: #d97706;
-  --state-wi: #059669;
-  /* Reliability colors */
-  --reliable: #16a34a;
-  --watch: #ca8a04;
-  --unreliable: #dc2626;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.49 0.22 290);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.95 0.02 290);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-}
+  color-scheme: light;
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
-  --state-ca: #60a5fa;
-  --state-tx: #fbbf24;
-  --state-wi: #34d399;
-  --reliable: #4ade80;
-  --watch: #facc15;
-  --unreliable: #f87171;
+  /* Coral primitives */
+  --color-paper: oklch(97% 0.006 55);
+  --color-paper-2: oklch(94.5% 0.007 55);
+  --color-paper-3: oklch(91.5% 0.009 55);
+  --color-cotton: oklch(98.8% 0.0045 80);
+  --color-ink: oklch(21% 0.012 38);
+  --color-ink-2: oklch(29% 0.013 40);
+  --color-muted: oklch(47% 0.013 45);
+  --color-rule: oklch(88% 0.009 55);
+  --color-rule-2: oklch(81% 0.011 55);
+  --color-field: oklch(62% 0.012 45);
+  --color-accent: oklch(74% 0.125 30);
+  --color-accent-2: oklch(52% 0.165 29);
+  --color-accent-ink: oklch(21% 0.012 38);
+  --color-focus: oklch(54% 0.17 30);
+  --color-board: oklch(22% 0.011 40);
+  --color-board-type: oklch(96.5% 0.006 70);
+
+  /* Faces (next/font variables set on <html>) */
+  --font-display: var(--font-hanken), ui-sans-serif, sans-serif;
+  --font-body: var(--font-display);
+  --font-outlier: var(--font-geist-mono), ui-monospace, monospace;
+
+  /* Scale */
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-long: 420ms;
+  --container: 1440px;
+
+  /* shadcn roles mapped onto Coral */
+  --background: var(--color-paper);
+  --foreground: var(--color-ink);
+  --card: var(--color-cotton);
+  --card-foreground: var(--color-ink);
+  --popover: var(--color-cotton);
+  --popover-foreground: var(--color-ink);
+  /* Primary action = ink board (the agent proposes, the human acts). */
+  --primary: var(--color-board);
+  --primary-foreground: var(--color-board-type);
+  --secondary: var(--color-paper-2);
+  --secondary-foreground: var(--color-ink);
+  --muted: var(--color-paper-2);
+  --muted-foreground: var(--color-muted);
+  --accent: var(--color-paper-3);
+  --accent-foreground: var(--color-ink);
+  --destructive: oklch(50% 0.17 27);
+  --border: var(--color-rule);
+  --input: var(--color-field);
+  --ring: var(--color-focus);
+  --paper-2: var(--color-paper-2);
+  --paper-3: var(--color-paper-3);
+  --rule-2: var(--color-rule-2);
+  /* Coral: links, focus, current selection, the signed state. Never a fill behind text. */
+  --signal: var(--color-accent);
+  --signal-strong: var(--color-accent-2);
+  --board: var(--color-board);
+  --board-foreground: var(--color-board-type);
+
+  /* Meaningful status (warm-tinted): forecast reliability, decisions, store signal */
+  --reliable: oklch(50% 0.11 150);
+  --watch: oklch(56% 0.12 70);
+  --unreliable: oklch(52% 0.18 27);
+  --need: var(--unreliable);
+  --surplus: oklch(50% 0.08 240);
+  --balanced: oklch(58% 0.01 50);
+
+  /* Categories: the three states (muted identity hues, never loud) */
+  --state-ca: oklch(52% 0.09 250);
+  --state-tx: oklch(58% 0.11 65);
+  --state-wi: oklch(52% 0.08 160);
+
+  /* Agents (identity only, used on small badges and trace nodes) */
+  --agent-supervisor: var(--color-ink-2);
+  --agent-chain: oklch(50% 0.02 250);
+  --agent-timestral: oklch(52% 0.07 220);
+  --agent-dept: oklch(52% 0.12 350);
+
+  /* Charts: one argued series in coral, the rest ink and greys */
+  --chart-1: var(--color-accent-2);
+  --chart-2: var(--state-ca);
+  --chart-3: var(--state-tx);
+  --chart-4: var(--state-wi);
+  --chart-5: var(--color-muted);
+
+  /* Map backgrounds */
+  --map-water: oklch(93% 0.01 230);
+  --map-land: oklch(96.5% 0.006 70);
+  --map-night: oklch(24% 0.015 250);
+
+  --radius: 0.5rem;
+
+  --sidebar: var(--color-paper-2);
+  --sidebar-foreground: var(--color-ink);
+  --sidebar-primary: var(--color-board);
+  --sidebar-primary-foreground: var(--color-board-type);
+  --sidebar-accent: var(--color-paper-3);
+  --sidebar-accent-foreground: var(--color-ink);
+  --sidebar-border: var(--color-rule);
+  --sidebar-ring: var(--color-focus);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
+  html,
   body {
-    @apply bg-background text-foreground;
+    overflow-x: clip;
   }
   html {
-    @apply font-sans;
+    font-family: var(--font-body);
+    font-size: 16px;
+    scrollbar-color: var(--color-rule-2) var(--color-paper);
+  }
+  body {
+    @apply bg-background text-foreground;
+    line-height: 1.55;
+    caret-color: var(--color-accent-2);
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-synthesis: none;
+    overflow-wrap: break-word;
+    min-width: 0;
+    text-wrap: balance;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--color-accent) 28%, transparent);
+    color: var(--color-ink);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  code,
+  kbd,
+  .font-mono {
+    font-family: var(--font-outlier);
   }
 }
 
-/* Projector readability: slightly larger base size, tabular numbers for quantities. */
-html {
-  font-size: 17px;
-}
 .num {
   font-variant-numeric: tabular-nums;
+}
+
+/* Jargon terms (<Term>): dotted underline, help cursor. In a layer so utilities can override. */
+@layer components {
+  .term {
+    text-decoration-line: underline;
+    text-decoration-style: dotted;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 3px;
+    text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+    cursor: help;
+  }
+  .term:hover {
+    text-decoration-color: var(--color-accent-2);
+  }
+}
+
+/* Reduced motion: no flowing dashes, pulses or zoom animations anywhere. */
+@media (prefers-reduced-motion: reduce) {
+  *:not(.keep-motion),
+  *:not(.keep-motion)::before,
+  *:not(.keep-motion)::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* React Flow v13 uses light-dark(): follow the app theme, not the OS. */
 .react-flow {
   color-scheme: light;
-}
-.dark .react-flow {
-  color-scheme: dark;
+  --xy-background-pattern-color: var(--color-rule);
 }

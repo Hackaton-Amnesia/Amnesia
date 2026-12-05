@@ -25,6 +25,42 @@ export const STORES_BY_STATE: Record<StateId, StoreId[]> = {
 
 export const STORES: StoreId[] = STATES.flatMap((s) => STORES_BY_STATE[s]);
 
+/**
+ * Human-friendly store names (fictitious stores, real cities). The city matches `hq.stores.city`
+ * in the per-store databases (PR #18); the neighbourhood makes a store name. Always show the id too.
+ */
+export const STORE_INFO: Record<StoreId, { city: string; name: string }> = {
+  CA_1: { city: 'Fresno', name: 'Tower District' },
+  CA_2: { city: 'Sacramento', name: 'Midtown' },
+  CA_3: { city: 'San José', name: 'Willow Glen' },
+  CA_4: { city: 'Bakersfield', name: 'Rosedale' },
+  TX_1: { city: 'Waco', name: 'Castle Heights' },
+  TX_2: { city: 'San Antonio', name: 'Alamo Heights' },
+  TX_3: { city: 'Austin', name: 'Mueller' },
+  WI_1: { city: 'Madison', name: 'Atwood' },
+  WI_2: { city: 'Green Bay', name: 'Allouez' },
+  WI_3: { city: 'Eau Claire', name: 'Third Ward' },
+};
+
+/** « Austin · Mueller » (no id). */
+export function storeName(id: string): string {
+  const info = STORE_INFO[id as StoreId];
+  return info ? `${info.city} · ${info.name}` : id;
+}
+
+/** « Austin · Mueller (TX_3) » — default label wherever a store is named. */
+export function storeLabel(id: string): string {
+  const info = STORE_INFO[id as StoreId];
+  return info ? `${info.city} · ${info.name} (${id})` : id;
+}
+
+/** « Texas · Austin · Mueller » — long form for headers and tooltips. */
+export function storeLongLabel(id: string): string {
+  const info = STORE_INFO[id as StoreId];
+  const state = id.split('_')[0] as StateId;
+  return info ? `${STATE_LABELS[state] ?? state} · ${info.city} · ${info.name}` : id;
+}
+
 export function stateOfStore(storeId: string): StateId {
   return storeId.slice(0, 2) as StateId;
 }
@@ -75,9 +111,21 @@ export function deptLabel(deptId: string): string {
  * Tailwind classes use the CSS variables defined in globals.css.
  */
 export const STATE_COLORS: Record<StateId, { hex: string; badge: string; border: string }> = {
-  CA: { hex: '#2563eb', badge: 'bg-state-ca/10 text-state-ca', border: 'border-state-ca' },
-  TX: { hex: '#d97706', badge: 'bg-state-tx/10 text-state-tx', border: 'border-state-tx' },
-  WI: { hex: '#059669', badge: 'bg-state-wi/10 text-state-wi', border: 'border-state-wi' },
+  CA: {
+    hex: '#2563eb',
+    badge: 'bg-state-ca/10 text-state-ca',
+    border: 'border-state-ca',
+  },
+  TX: {
+    hex: '#d97706',
+    badge: 'bg-state-tx/10 text-state-tx',
+    border: 'border-state-tx',
+  },
+  WI: {
+    hex: '#059669',
+    badge: 'bg-state-wi/10 text-state-wi',
+    border: 'border-state-wi',
+  },
 };
 
 export const RELIABILITY_LABELS: Record<Reliability, string> = {
@@ -101,6 +149,7 @@ export const ACTION_STATUS_LABELS: Record<ActionStatus, string> = {
   approved: 'Approuvée',
   rejected: 'Refusée',
   executed_sandbox: 'Exécutée (bac à sable)',
+  superseded: 'Remplacée',
 };
 
 export const AGENT_LABELS: Record<string, string> = {

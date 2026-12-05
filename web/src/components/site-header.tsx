@@ -21,6 +21,11 @@ import { Separator } from '@/components/ui/separator';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { IS_MOCK } from '@/lib/api';
+
+const STAGE_LABELS: Record<string, string> = {
+  forecast: 'Prévision',
+  agents: 'Agents',
+};
 import { STATE_LABELS, STATES, STORES_BY_STATE } from '@/lib/constants';
 
 type Role = 'logisticien' | 'directeur';
@@ -64,8 +69,12 @@ export function SiteHeader() {
             }}
             aria-label="Rôle"
           >
-            <ToggleGroupItem value="logisticien" className={ON}>Logisticien</ToggleGroupItem>
-            <ToggleGroupItem value="directeur" className={ON}>Directeur de magasin</ToggleGroupItem>
+            <ToggleGroupItem value="logisticien" className={ON}>
+              Logisticien
+            </ToggleGroupItem>
+            <ToggleGroupItem value="directeur" className={ON}>
+              Directeur de magasin
+            </ToggleGroupItem>
           </ToggleGroup>
           {role === 'directeur' && (
             <Select
@@ -90,7 +99,10 @@ export function SiteHeader() {
             </Select>
           )}
           <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4" />
-          <Badge variant="outline" title="M5 ne contient que des ventes : le stock de départ est généré">
+          <Badge
+            variant="outline"
+            title="M5 ne contient que des ventes : le stock de départ est généré"
+          >
             Stock simulé
           </Badge>
           {IS_MOCK && (
@@ -102,6 +114,25 @@ export function SiteHeader() {
               Données factices
             </Badge>
           )}
+          {!IS_MOCK &&
+            Object.entries(run?.stages ?? {}).map(([stage, mode]) => (
+              <Badge
+                key={stage}
+                variant="outline"
+                className={
+                  mode === 'real'
+                    ? 'border-reliable/40 bg-reliable/10 text-reliable'
+                    : 'border-watch/40 bg-watch/10 text-watch'
+                }
+                title={
+                  mode === 'real'
+                    ? 'Étape branchée sur le vrai moteur'
+                    : 'Étape de démonstration côté moteur : son contenu n’est pas une donnée réelle'
+                }
+              >
+                {STAGE_LABELS[stage] ?? stage} : {mode === 'real' ? 'réel' : 'démonstration'}
+              </Badge>
+            ))}
         </div>
       </div>
     </header>

@@ -3,25 +3,10 @@
 
 export type StateId = 'CA' | 'TX' | 'WI';
 export type StoreId =
-  | 'CA_1'
-  | 'CA_2'
-  | 'CA_3'
-  | 'CA_4'
-  | 'TX_1'
-  | 'TX_2'
-  | 'TX_3'
-  | 'WI_1'
-  | 'WI_2'
-  | 'WI_3';
+  'CA_1' | 'CA_2' | 'CA_3' | 'CA_4' | 'TX_1' | 'TX_2' | 'TX_3' | 'WI_1' | 'WI_2' | 'WI_3';
 export type CatId = 'FOODS' | 'HOBBIES' | 'HOUSEHOLD';
 export type DeptId =
-  | 'FOODS_1'
-  | 'FOODS_2'
-  | 'FOODS_3'
-  | 'HOBBIES_1'
-  | 'HOBBIES_2'
-  | 'HOUSEHOLD_1'
-  | 'HOUSEHOLD_2';
+  'FOODS_1' | 'FOODS_2' | 'FOODS_3' | 'HOBBIES_1' | 'HOBBIES_2' | 'HOUSEHOLD_1' | 'HOUSEHOLD_2';
 
 export type RunStatus =
   | 'forecasting'
@@ -34,7 +19,13 @@ export type RunStatus =
 
 export type Reliability = 'reliable' | 'watch' | 'unreliable';
 export type ActionKind = 'transfer' | 'order';
-export type ActionStatus = 'pending' | 'approved' | 'rejected' | 'executed_sandbox';
+export type ActionStatus =
+  | 'pending'
+  | 'approved'
+  | 'rejected'
+  | 'executed_sandbox'
+  /** Replaced by a revised proposal after a human steered the agent (see `superseded_by`). */
+  | 'superseded';
 export type SignalKind = 'need' | 'surplus' | 'ok';
 
 /** §5.2 actions.payload, kind = transfer */
@@ -84,6 +75,15 @@ interface ActionBase {
   state_id?: StateId;
   cat_id?: string;
   series_id?: string;
+  // --- Steering (proposed API extension, issue #5) ---
+  /** On a revised proposal: the action it replaces. */
+  supersedes?: string | null;
+  /** On a superseded action: the revised proposal that replaced it. */
+  superseded_by?: string | null;
+  /** Human instruction that triggered this revision (on the revised action). */
+  instruction?: string | null;
+  /** Express handling asked by the human (shorter lead time, extra cost). Mock only for now. */
+  urgent?: boolean | null;
 }
 export interface TransferAction extends ActionBase {
   kind: 'transfer';
@@ -200,6 +200,9 @@ export interface Run {
   /** "synthetic": M5 has no inventory, stock levels are simulated. */
   stock_source?: string;
   mock?: boolean;
+  /** Engine stages (forecast, agents): 'real' or 'stub'. Stub content is never real data and must be labelled. */
+  stages?: Record<string, string>;
+  error?: string | null;
 }
 
 /** GET /runs (real API) */
@@ -378,4 +381,51 @@ export interface TraceGraph {
   trace_id: string;
   langfuse_trace_url: string;
   nodes: TraceNode[];
+}
+
+// --- Steering: free-text conversation with an agent (proposed API extension, issue #5) ---
+
+/** One message of the conversation about an action (or with an agent in general). */
+export interface AgentMessage {
+  id: string;
+  action_id?: string;
+  /** Agent the conversation is with (the action's `proposed_by`). */
+  agent: string;
+  role: 'human' | 'agent';
+  /** Human signature (role = human). */
+  by?: string;
+  text: string;
+  at: string;
+  /** Agent message that produced a revised proposal: id of the new action. */
+  revised_action_id?: string;
+}
+
+/** POST /actions/{id}/messages {text, by} */
+export interface AgentMessageRequest {
+  text: string;
+  by: string;
+}
+
+/** POST /actions/{id}/messages response (normalized front shape). */
+export interface AgentMessageResponse {
+  reply: AgentMessage;
+  revised_action_id?: string | null;
+  /** Mock only: the revised action, so the UI can show before → after without a refetch. */
+  revised_action?: Action | null;
+}
+
+/** POST /actions/{id}/decision {decision: "revise", by, instruction} */
+export interface RevisionRequest {
+  decision: 'revise';
+  by: string;
+  instruction: string;
+}
+
+/** GET/PUT /agents/{agent}/instructions — standing instructions injected in the agent prompt. */
+export interface AgentInstructions {
+  agent: string;
+  text: string;
+  by: string;
+  updated_at: string;
+  version: number;
 }
