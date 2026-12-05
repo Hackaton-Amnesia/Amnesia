@@ -1,0 +1,66 @@
+"""Mistral Large 4 calls, traced in Langfuse and logged to ClickHouse."""
+
+import json
+from functools import lru_cache
+
+from mistralai.client import Mistral
+
+from hack import db
+from hack.config import settings
+from hack.tracing import langfuse, observe, trace_id
+
+
+@lru_cache(maxsize=1)
+def client() -> Mistral:
+    if not settings.mistral_api_key:
+        raise RuntimeError("MISTRAL_API_KEY missing in .env")
+    return Mistral(api_key=settings.mistral_api_key)
+
+
+@observe(name="mistral.chat", as_type="generation")
+def chat(
+    messages: list[dict],
+    *,
+    agent: str,
+    run_id: str,
+    json_mode: bool = False,
+    tools: list[dict] | None = None,
+    temperature: float = 0.2,
+) -> dict:
+    """Return {"content": str, "tool_calls": list, "raw": response}."""
+    kwargs: dict = {
+        "model": settings.mistral_model,
+        "messages": messages,
+        "temperature": temperature,
+    }
+    if json_mode:
+        kwargs["response_format"] = {"type": "json_object"}
+    if tools:
+        kwargs["tools"] = tools
+    resp = client().chat.complete(**kwargs)
+    msg = resp.choices[0].message
+    content = msg.content if isinstance(msg.content, str) else json.dumps(msg.content, default=str)
+    tool_calls = [
+        {"name": tc.function.name, "arguments": tc.function.arguments}
+        for tc in (msg.tool_calls or [])
+    ]
+    usage = resp.usage
+    langfuse.update_current_generation(
+        model=resp.model or settings.mistral_model,
+        input=messages,
+        output={"content": content, "tool_calls": tool_calls} if tool_calls else content,
+        model_parameters={"temperature": temperature},
+        usage_details={"input": usage.prompt_tokens or 0, "output": usage.completion_tokens or 0},
+        metadata={"agent": agent, "run_id": run_id},
+    )
+    db.log_agent_output(
+        run_id=run_id,
+        agent=agent,
+        model=resp.model or settings.mistral_model,
+        input=messages,
+        output={"content": content, "tool_calls": tool_calls},
+        input_tokens=usage.prompt_tokens or 0,
+        output_tokens=usage.completion_tokens or 0,
+        trace_id=trace_id(),
+    )
+    return {"content": content, "tool_calls": tool_calls, "raw": resp}
