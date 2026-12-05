@@ -10,7 +10,6 @@ import {
   BaseEdge,
   Controls,
   EdgeLabelRenderer,
-  getBezierPath,
   Handle,
   MarkerType,
   NodeToolbar,
@@ -45,6 +44,7 @@ import {
   STATE_LABELS,
   STATES,
   SUPPLIER_NODE_ID,
+  stateOfStore,
   storeName,
 } from '@/lib/constants';
 import { itemName } from '@/lib/item-names';
@@ -53,20 +53,34 @@ import type { ActionStatus, FlowEdge, FlowGraph, FlowNode, StateId } from '@/lib
 import { cn } from '@/lib/utils';
 
 // ---------------------------------------------------------------------------
-// Layout (static, deterministic: 3 state groups side by side, supplier on top)
+// Layout (static, deterministic, collision-free)
+//   - one dashed group per state, side by side; stores on a « brick » grid of 2 per row, odd rows
+//     shifted by half a pitch so that every store's top is reachable by a straight vertical drop;
+//   - horizontal gap between stores = 2 × node width, vertical gap = 2 × node height;
+//   - supplier centred above all groups; orders run on nested « bus » lanes in the gap between the
+//     supplier and the groups and enter stores from the top only;
+//   - same-row transfers use left / right handles (straight lines: never more than 2 per row);
+//     cross-row transfers use bottom / top handles (curves stay inside the row gap);
+//   - every edge end is spread along its node side, so parallel edges never overlap;
+//   - group labels sit at the bottom-left, where no edge ever runs.
 // ---------------------------------------------------------------------------
 
 const STORE_W = 196;
 const STORE_H = 118;
-const COL_GAP = 150;
-const ROW_GAP = 120;
-const PAD_X = 20;
-const PAD_TOP = 56;
-const GROUP_GAP = 48;
-const GROUP_W = PAD_X * 2 + STORE_W * 2 + COL_GAP;
-const GROUP_H = PAD_TOP + STORE_H * 2 + ROW_GAP + 24;
+const COL_GAP = Math.round(STORE_W * 1.5);
+const ROW_GAP = Math.round(STORE_H * 1.6);
+const PITCH_X = STORE_W + COL_GAP;
+const PAD_X = 32;
+const PAD_TOP = 48;
+const PAD_BOTTOM = 56;
+const GROUP_GAP = 120;
 const SUPPLIER_W = 260;
-
+const SUPPLIER_H = 64;
+/** First bus lane below the supplier, then one lane per nested order edge. */
+const BUS_TOP = 28;
+const BUS_STEP = 10;
+/** Spacing between edge ends sharing a node side. */
+const END_STEP = 14;
 export const EDGE_STATUS_COLORS: Record<ActionStatus, string> = {
   pending: 'var(--primary)',
   approved: 'var(--reliable)',
@@ -118,10 +132,35 @@ type StoreRFNode = Node<StoreNodeData, 'store'>;
 type SupplierRFNode = Node<StoreNodeData, 'supplier'>;
 type GroupRFNode = Node<GroupNodeData, 'stateGroup'>;
 type RFNode = StoreRFNode | SupplierRFNode | GroupRFNode;
-type FlowRFEdge = Edge<{ edge: FlowEdge }, 'flow'>;
+/** sOff / tOff: shift of each end along its node side; bus: order lane depth below the supplier. */
+type FlowRFEdge = Edge<{ edge: FlowEdge; sOff: number; tOff: number; bus: number }, 'flow'>;
 
-function groupOrigin(index: number) {
-  return { x: index * (GROUP_W + GROUP_GAP), y: 0 };
+type Side = 't' | 'b' | 'l' | 'r';
+type Box = { x: number; y: number; w: number; h: number; row: number };
+
+/** Store position inside its group (brick grid: 2 per row, odd rows shifted by half a pitch). */
+function storeSlot(i: number) {
+  const row = Math.floor(i / 2);
+  const col = i % 2;
+  return {
+    x: PAD_X + col * PITCH_X + (row % 2) * (PITCH_X / 2),
+    y: PAD_TOP + row * (STORE_H + ROW_GAP),
+    row,
+  };
+}
+
+function groupSize(n: number) {
+  const rows = Math.max(1, Math.ceil(n / 2));
+  let right = 0;
+  for (let i = 0; i < n; i++) right = Math.max(right, storeSlot(i).x + STORE_W);
+  return { w: right + PAD_X, h: PAD_TOP + rows * STORE_H + (rows - 1) * ROW_GAP + PAD_BOTTOM };
+}
+
+/** Sides used by an edge, from the relative position of its two nodes. */
+function edgeSides(s: Box, t: Box, isOrder: boolean): [Side, Side] {
+  if (isOrder) return ['b', 't'];
+  if (s.row === t.row) return t.x >= s.x ? ['r', 'l'] : ['l', 'r'];
+  return t.y > s.y ? ['b', 't'] : ['t', 'b'];
 }
 
 /** Converts the API FlowGraph into positioned React Flow nodes/edges. */
@@ -130,46 +169,63 @@ export function toReactFlow(graph: FlowGraph): { nodes: RFNode[]; edges: FlowRFE
     graph.nodes.some((n) => n.type === 'store' && n.state_id === s),
   );
   const nodes: RFNode[] = [];
-  const abs = new Map<string, { x: number; y: number }>();
+  const boxes = new Map<string, Box>();
 
-  states.forEach((state, gi) => {
-    const origin = groupOrigin(gi);
+  let x = 0;
+  let maxH = 0;
+  states.forEach((state) => {
+    const stores = graph.nodes
+      .filter((n) => n.type === 'store' && n.state_id === state)
+      .sort((a, b) => a.id.localeCompare(b.id));
+    const size = groupSize(stores.length);
+    const origin = { x, y: 0 };
     const hub = graph.nodes.find((n) => n.type === 'state_hub' && n.state_id === state);
     nodes.push({
       id: `group_${state}`,
       type: 'stateGroup',
       position: origin,
       data: { label: hub?.label ?? state, state },
-      style: { width: GROUP_W, height: GROUP_H },
+      style: { width: size.w, height: size.h },
       selectable: false,
       draggable: false,
+      zIndex: -1,
     });
-    graph.nodes
-      .filter((n) => n.type === 'store' && n.state_id === state)
-      .forEach((n, i) => {
-        const pos = {
-          x: PAD_X + (i % 2) * (STORE_W + COL_GAP),
-          y: PAD_TOP + Math.floor(i / 2) * (STORE_H + ROW_GAP),
-        };
-        abs.set(n.id, { x: origin.x + pos.x, y: origin.y + pos.y });
-        nodes.push({
-          id: n.id,
-          type: 'store',
-          position: pos,
-          parentId: `group_${state}`,
-          extent: 'parent',
-          data: { node: n },
-          style: { width: STORE_W },
-          draggable: false,
-        });
+    stores.forEach((n, i) => {
+      const slot = storeSlot(i);
+      boxes.set(n.id, {
+        x: origin.x + slot.x,
+        y: origin.y + slot.y,
+        w: STORE_W,
+        h: STORE_H,
+        row: slot.row,
       });
+      nodes.push({
+        id: n.id,
+        type: 'store',
+        position: { x: slot.x, y: slot.y },
+        parentId: `group_${state}`,
+        extent: 'parent',
+        data: { node: n },
+        style: { width: STORE_W },
+        draggable: false,
+      });
+    });
+    x += size.w + GROUP_GAP;
+    maxH = Math.max(maxH, size.h);
   });
+  const totalW = Math.max(0, x - GROUP_GAP);
+
+  const kept = [...graph.edges]
+    .filter((e) => boxes.has(e.target) && (boxes.has(e.source) || e.source === SUPPLIER_NODE_ID))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const nOrders = kept.filter((e) => e.source === SUPPLIER_NODE_ID).length;
 
   const supplier = graph.nodes.find((n) => n.type === 'supplier');
   if (supplier) {
-    const totalW = states.length * GROUP_W + (states.length - 1) * GROUP_GAP;
-    const pos = { x: totalW / 2 - SUPPLIER_W / 2, y: -170 };
-    abs.set(supplier.id, pos);
+    // Gap tall enough for every nested bus lane, plus air above the groups.
+    const gap = Math.max(140, BUS_TOP + nOrders * BUS_STEP + 60);
+    const pos = { x: totalW / 2 - SUPPLIER_W / 2, y: -(gap + SUPPLIER_H) };
+    boxes.set(supplier.id, { ...pos, w: SUPPLIER_W, h: SUPPLIER_H, row: -1 });
     nodes.push({
       id: supplier.id,
       type: 'supplier',
@@ -180,48 +236,125 @@ export function toReactFlow(graph: FlowGraph): { nodes: RFNode[]; edges: FlowRFE
     });
   }
 
-  const edges: FlowRFEdge[] = graph.edges
-    .filter((e) => abs.has(e.source) && abs.has(e.target))
+  // 1. sides of each edge, 2. spread the ends sharing a node side, 3. nest the order bus lanes.
+  const routed = kept
+    .filter((e) => boxes.has(e.source))
     .map((e) => {
-      const s = abs.get(e.source) as { x: number; y: number };
-      const t = abs.get(e.target) as { x: number; y: number };
-      const [sh, th] = pickHandles(s, t, e.source === SUPPLIER_NODE_ID);
-      const color = EDGE_STATUS_COLORS[e.status];
-      return {
-        id: e.id,
-        source: e.source,
-        target: e.target,
-        sourceHandle: sh,
-        targetHandle: th,
-        type: 'flow',
-        data: { edge: e },
-        interactionWidth: 28,
-        zIndex: e.status === 'pending' ? 2 : 1,
-        markerEnd: { type: MarkerType.ArrowClosed, color, width: 14, height: 14 },
-        style: {
-          stroke: color,
-          strokeWidth: e.status === 'rejected' ? 1 : 1.5,
-          strokeDasharray: e.reliability !== 'reliable' ? '5 4' : undefined,
-          opacity: e.status === 'rejected' ? 0.45 : 1,
-        },
-      };
+      const s = boxes.get(e.source) as Box;
+      const t = boxes.get(e.target) as Box;
+      const [ss, ts] = edgeSides(s, t, e.source === SUPPLIER_NODE_ID);
+      return { e, s, t, ss, ts, sOff: 0, tOff: 0, bus: 0 };
     });
+  type Routed = (typeof routed)[number];
+  const pairKey = (r: Routed) => [r.e.source, r.e.target].sort().join('|');
+  const ends = new Map<string, { r: Routed; end: 's' | 't'; other: Box; box: Box; side: Side }[]>();
+  for (const r of routed) {
+    for (const end of ['s', 't'] as const) {
+      const id = end === 's' ? r.e.source : r.e.target;
+      const side = end === 's' ? r.ss : r.ts;
+      const key = `${id}:${side}`;
+      const list = ends.get(key) ?? [];
+      list.push({ r, end, other: end === 's' ? r.t : r.s, box: end === 's' ? r.s : r.t, side });
+      ends.set(key, list);
+    }
+  }
+  for (const list of ends.values()) {
+    const vertical = list[0].side === 'l' || list[0].side === 'r';
+    list.sort(
+      (a, b) =>
+        (vertical ? a.other.y - b.other.y : a.other.x - b.other.x) ||
+        pairKey(a.r).localeCompare(pairKey(b.r)) ||
+        a.r.e.id.localeCompare(b.r.e.id),
+    );
+    const span = (vertical ? list[0].box.h * 0.7 : list[0].box.w - 32) || 1;
+    const step = list.length > 1 ? Math.min(END_STEP, span / (list.length - 1)) : 0;
+    list.forEach((item, i) => {
+      const off = (i - (list.length - 1) / 2) * step;
+      if (item.end === 's') item.r.sOff = off;
+      else item.r.tOff = off;
+    });
+  }
+  const orders = routed.filter((r) => r.e.source === SUPPLIER_NODE_ID);
+  const sx = (r: Routed) => r.s.x + r.s.w / 2 + r.sOff;
+  const tx = (r: Routed) => r.t.x + r.t.w / 2 + r.tOff;
+  // Outermost target gets the highest lane, so nested lanes never cross.
+  orders
+    .filter((r) => tx(r) < sx(r))
+    .sort((a, b) => tx(a) - tx(b))
+    .forEach((r, i) => (r.bus = BUS_TOP + i * BUS_STEP));
+  orders
+    .filter((r) => tx(r) >= sx(r))
+    .sort((a, b) => tx(b) - tx(a))
+    .forEach((r, i) => (r.bus = BUS_TOP + i * BUS_STEP));
+
+  // Cross-row transfers sharing a row gap each get their own horizontal lane (no overlap).
+  const gaps = new Map<string, Routed[]>();
+  for (const r of routed) {
+    if (r.e.source === SUPPLIER_NODE_ID || r.s.row === r.t.row) continue;
+    const key = `${stateOfStore(r.e.target)}:${Math.min(r.s.row, r.t.row)}`;
+    gaps.set(key, [...(gaps.get(key) ?? []), r]);
+  }
+  for (const list of gaps.values()) {
+    list.sort((a, b) => tx(a) - tx(b) || a.e.id.localeCompare(b.e.id));
+    list.forEach((r, i) => (r.bus = (i - (list.length - 1) / 2) * BUS_STEP));
+  }
+
+  const edges: FlowRFEdge[] = routed.map(({ e, ss, ts, sOff, tOff, bus }) => {
+    const color = EDGE_STATUS_COLORS[e.status];
+    return {
+      id: e.id,
+      source: e.source,
+      target: e.target,
+      sourceHandle: `${ss}-s`,
+      targetHandle: `${ts}-t`,
+      type: 'flow',
+      data: { edge: e, sOff, tOff, bus },
+      interactionWidth: 20,
+      zIndex: e.status === 'pending' ? 2 : 1,
+      markerEnd: { type: MarkerType.ArrowClosed, color, width: 14, height: 14 },
+      style: {
+        stroke: color,
+        strokeWidth: e.status === 'rejected' ? 1 : 1.5,
+        strokeDasharray: e.reliability !== 'reliable' ? '5 4' : undefined,
+        opacity: e.status === 'rejected' ? 0.45 : 1,
+      },
+    };
+  });
 
   return { nodes, edges };
 }
 
-/** Chooses side handles from relative positions so edges between neighbours stay short. */
-function pickHandles(
-  s: { x: number; y: number },
-  t: { x: number; y: number },
-  fromSupplier: boolean,
-) {
-  if (fromSupplier) return ['b-s', 't-t'] as const;
-  const dx = t.x - s.x;
-  const dy = t.y - s.y;
-  if (Math.abs(dy) > Math.abs(dx))
-    return dy > 0 ? (['b-s', 't-t'] as const) : (['t-s', 'b-t'] as const);
-  return dx > 0 ? (['r-s', 'l-t'] as const) : (['l-s', 'r-t'] as const);
+/** Moves a handle point along its node side (top/bottom: along x, left/right: along y). */
+function shift(x: number, y: number, pos: Position, off: number): [number, number] {
+  return pos === Position.Top || pos === Position.Bottom ? [x + off, y] : [x, y + off];
+}
+
+/** Orthogonal path with rounded corners through the given points. */
+function roundedPath(pts: [number, number][], radius = 8): string {
+  const clean = pts.filter(
+    (p, i) => i === 0 || Math.abs(p[0] - pts[i - 1][0]) + Math.abs(p[1] - pts[i - 1][1]) > 0.5,
+  );
+  let d = `M ${clean[0][0]},${clean[0][1]}`;
+  for (let i = 1; i < clean.length; i++) {
+    const [x, y] = clean[i];
+    const next = clean[i + 1];
+    if (!next) {
+      d += ` L ${x},${y}`;
+      break;
+    }
+    const [px, py] = clean[i - 1];
+    const r = Math.min(
+      radius,
+      Math.hypot(x - px, y - py) / 2,
+      Math.hypot(next[0] - x, next[1] - y) / 2,
+    );
+    const inX = x - Math.sign(x - px) * r;
+    const inY = y - Math.sign(y - py) * r;
+    const outX = x + Math.sign(next[0] - x) * r;
+    const outY = y + Math.sign(next[1] - y) * r;
+    d += ` L ${inX},${inY} Q ${x},${y} ${outX},${outY}`;
+  }
+  return d;
 }
 
 // ---------------------------------------------------------------------------
@@ -371,7 +504,7 @@ function StateGroupNode({ data }: NodeProps<GroupRFNode>) {
             {STATE_LABELS[data.state] ?? data.label} — transferts possibles entre ces magasins
           </span>
         }
-        position="top-left"
+        position="bottom-left"
       />
       <div className="pointer-events-none absolute inset-0 rounded-sm border border-dashed border-border" />
     </div>
@@ -393,17 +526,47 @@ function FlowEdgeComponent({
   const { selectedActionId, onEdgeClick } = useContext(InteractionContext);
   const [hovered, setHovered] = useState(false);
   const e = data?.edge;
-  const [edgePath, labelX, labelY] = getBezierPath({
-    sourceX,
-    sourceY,
-    sourcePosition,
-    targetX,
-    targetY,
-    targetPosition,
-  });
-  // Supplier orders: label just above the target store, offset right of the arrow head, so it never
-  // collides with the vertical transfer label sitting mid-gap between two rows.
-  const [lx, ly] = e?.kind === 'order' ? [targetX + 95, targetY - 16] : [labelX, labelY];
+  const [x1, y1] = shift(sourceX, sourceY, sourcePosition, data?.sOff ?? 0);
+  const [x2, y2] = shift(targetX, targetY, targetPosition, data?.tOff ?? 0);
+  let edgePath: string;
+  let lx: number;
+  let ly: number;
+  if (e?.kind === 'order' || e?.source === SUPPLIER_NODE_ID) {
+    // Supplier order: down to its own bus lane, across, then straight down into the store's top.
+    // Label on the lane (between the supplier and the groups: no node there).
+    const busY = y1 + (data?.bus ?? 28);
+    edgePath = roundedPath([
+      [x1, y1],
+      [x1, busY],
+      [x2, busY],
+      [x2, y2],
+    ]);
+    [lx, ly] = Math.abs(x2 - x1) > 160 ? [(x1 + x2) / 2, busY] : [x2, busY];
+  } else {
+    // Transfer: orthogonal, right angles (radius 8). Same row: straight line between the two
+    // facing sides. Different rows: down / up to the edge's own lane inside the row gap, across,
+    // then straight into the other store. Label on the middle segment, always in a gap.
+    const lane = data?.bus ?? 0;
+    if (sourcePosition === Position.Left || sourcePosition === Position.Right) {
+      const midX = (x1 + x2) / 2 + lane;
+      edgePath = roundedPath([
+        [x1, y1],
+        [midX, y1],
+        [midX, y2],
+        [x2, y2],
+      ]);
+      [lx, ly] = [midX, (y1 + y2) / 2];
+    } else {
+      const midY = (y1 + y2) / 2 + lane;
+      edgePath = roundedPath([
+        [x1, y1],
+        [x1, midY],
+        [x2, midY],
+        [x2, y2],
+      ]);
+      [lx, ly] = [(x1 + x2) / 2, midY];
+    }
+  }
   const selected = !!e && e.action_id === selectedActionId;
   const dimmed = !!selectedActionId && !selected;
   const color = e ? EDGE_STATUS_COLORS[e.status] : 'var(--primary)';
@@ -414,7 +577,7 @@ function FlowEdgeComponent({
         <BaseEdge
           path={edgePath}
           markerEnd={markerEnd}
-          interactionWidth={interactionWidth ?? 28}
+          interactionWidth={interactionWidth ?? 20}
           style={{
             ...style,
             strokeWidth: selected || hovered ? 2.5 : style?.strokeWidth,
@@ -467,7 +630,7 @@ function FitViewOnChange({ fitKey }: { fitKey: string }) {
   useEffect(() => {
     if (!initialized) return;
     const id = requestAnimationFrame(() => {
-      void fitView({ padding: 0.08, duration: 350 });
+      void fitView({ padding: 0.2, duration: 350 });
     });
     return () => cancelAnimationFrame(id);
   }, [fitKey, initialized, fitView]);
@@ -508,7 +671,12 @@ export function FlowGraphView({
   className,
 }: FlowGraphViewProps) {
   const { nodes, edges } = useMemo(() => toReactFlow(graph), [graph]);
-  const nodeKey = useMemo(() => nodes.map((n) => n.id).join(','), [nodes]);
+  // Re-fit whenever the laid-out content changes (filter, new nodes, supplier gap growing with orders).
+  const nodeKey = useMemo(
+    () =>
+      `${nodes.map((n) => `${n.id}@${n.position.x},${n.position.y}`).join(',')}#${edges.length}`,
+    [nodes, edges],
+  );
   const interaction = useMemo<FlowGraphInteraction>(
     () => ({ selectedActionId, selectedNodeId, onEdgeClick, renderNodePopover }),
     [selectedActionId, selectedNodeId, onEdgeClick, renderNodePopover],
@@ -522,7 +690,7 @@ export function FlowGraphView({
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           fitView
-          fitViewOptions={{ padding: 0.08 }}
+          fitViewOptions={{ padding: 0.2 }}
           minZoom={0.2}
           nodesConnectable={false}
           nodesDraggable={false}

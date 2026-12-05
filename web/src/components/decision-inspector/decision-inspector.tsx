@@ -254,6 +254,19 @@ function InspectorBody({
         </div>
       )}
 
+      {/* 2 bis. Timestral forecast, always visible */}
+      <section className="flex flex-col gap-1" aria-label="Prévision Timestral">
+        <h3 className="text-xs font-medium text-muted-foreground">
+          Prévision Timestral : historique, médiane et fourchette q10–q90, zone de backtest
+        </h3>
+        {forecastStub && <StubNote>{FORECAST_STUB_NOTE}</StubNote>}
+        <MiniForecast
+          runId={run.run_id}
+          seriesId={forecast?.seriesId}
+          status={forecast?.status ?? 'missing'}
+        />
+      </section>
+
       {/* 3. Human decision */}
       <HumanDecisionBlock
         key={action.status}
@@ -275,12 +288,6 @@ function InspectorBody({
           title="Prévision et backtest"
           summary={story.metrics ?? backtest?.title}
         >
-          {forecastStub && <StubNote>{FORECAST_STUB_NOTE}</StubNote>}
-          <MiniForecast
-            runId={run.run_id}
-            seriesId={forecast?.seriesId}
-            status={forecast?.status ?? 'missing'}
-          />
           {forecastFacts.length > 0 && (
             <div className="flex flex-wrap gap-x-5 gap-y-1">
               {forecastFacts.map((f) => (
