@@ -6,7 +6,7 @@
 import L, { type Map as LeafletMap } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CircleMarker,
   MapContainer,
@@ -15,7 +15,6 @@ import {
   Polygon,
   Polyline,
   Popup,
-  TileLayer,
   Tooltip,
   useMapEvents,
 } from 'react-leaflet';
@@ -39,6 +38,7 @@ import type { FlowNode, StateId } from '@/lib/types';
 import { AgentBadge, useDecisionStory } from '@/components/decision-inspector';
 import './map.css';
 import { dashFor, qtyWeight, ROUTE_COLORS, type MapRoute } from './routes';
+import { UsBasemap } from './us-basemap';
 
 export interface RouteMapProps {
   storeNodes: Map<string, FlowNode>;
@@ -78,7 +78,6 @@ function storeRadius(n: FlowNode | undefined): number {
 
 export default function RouteMap(props: RouteMapProps) {
   const { offline, dark } = props;
-  const tileHandlers = useTileWatchdog(props.onTilesFailed);
   const [zoom, setZoom] = useState(4);
   /** Labels (route chips, store names) only from regional zoom; national view shows state summaries. */
   const detail = zoom >= DETAIL_ZOOM;
@@ -100,12 +99,7 @@ export default function RouteMap(props: RouteMapProps) {
         {offline ? (
           <OfflineBackground />
         ) : (
-          <TileLayer
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-            maxZoom={18}
-            eventHandlers={tileHandlers}
-          />
+          <UsBasemap dark={dark} />
         )}
 
         {/* Panes mount their children once created: routes < stores. No pulse / flowing dots. */}
@@ -145,49 +139,6 @@ function MapReady({
     return () => ro.disconnect();
   }, [map, onMapReady, onZoom]);
   return null;
-}
-
-/**
- * Plan B detector: switch to the offline background when the browser is offline, when several
- * tiles fail before any loads, or when no tile has loaded after 8 s.
- */
-function useTileWatchdog(onFailed: () => void) {
-  const state = useRef({ loaded: 0, errors: 0, fired: false });
-  const cb = useRef(onFailed);
-  useEffect(() => {
-    cb.current = onFailed;
-  }, [onFailed]);
-
-  useEffect(() => {
-    const s = state.current;
-    const fire = () => {
-      if (s.fired) return;
-      s.fired = true;
-      cb.current();
-    };
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) fire();
-    const t = window.setTimeout(() => {
-      if (s.loaded === 0) fire();
-    }, 8000);
-    return () => window.clearTimeout(t);
-  }, []);
-
-  return useMemo(
-    () => ({
-      tileload: () => {
-        state.current.loaded += 1;
-      },
-      tileerror: () => {
-        const s = state.current;
-        s.errors += 1;
-        if (s.loaded === 0 && s.errors >= 4 && !s.fired) {
-          s.fired = true;
-          cb.current();
-        }
-      },
-    }),
-    [],
-  );
 }
 
 function OfflineBackground() {
@@ -559,9 +510,9 @@ function StorePopup({
 function dcIcon(state: StateId) {
   return L.divIcon({
     className: '',
-    iconSize: [30, 30],
-    iconAnchor: [15, 15],
-    html: `<div class="carte-dc" style="width:30px;height:30px;background:${STATE_COLORS[state].hex}">CD</div>`,
+    iconSize: [24, 24],
+    iconAnchor: [12, 12],
+    html: `<div class="carte-dc" style="width:24px;height:24px;border-bottom-color:${STATE_COLORS[state].hex}">CD</div>`,
   });
 }
 
