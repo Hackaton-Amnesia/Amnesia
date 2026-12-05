@@ -43,10 +43,17 @@ export function QtyRange({
       </span>
       <span className={cn(small, 'text-muted-foreground')}>(médiane)</span>
       <span className={cn(small, 'text-muted-foreground')}>·</span>
-      <span className={cn(hasEdit ? small : big, 'font-semibold text-muted-foreground')}>
-        {formatQty(q90)}
-      </span>
-      <span className={cn(small, 'text-muted-foreground')}>(q90)</span>
+      {q90 < median ? (
+        // Transfert plafonné par ce que le magasin source peut céder : le q90 (souvent 0) n'a pas de sens.
+        <span className={cn(small, 'text-muted-foreground')}>plafonné par le stock du magasin source</span>
+      ) : (
+        <>
+          <span className={cn(hasEdit ? small : big, 'font-semibold text-muted-foreground')}>
+            {formatQty(q90)}
+          </span>
+          <span className={cn(small, 'text-muted-foreground')}>(q90)</span>
+        </>
+      )}
       {unit && <span className={cn(small, 'text-muted-foreground')}>{unit}</span>}
     </span>
   );
