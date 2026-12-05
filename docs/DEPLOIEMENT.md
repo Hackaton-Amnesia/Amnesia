@@ -4,13 +4,28 @@ Où tourne chaque morceau, et comment une fusion sur `main` arrive en ligne.
 
 | Morceau | Où | Adresse | Mise à jour |
 |---|---|---|---|
-| Interface (`web/`) | Vercel, offre gratuite (Hobby), projet `amnesia` | `https://amnesia-iota.vercel.app` | automatique à chaque fusion sur `main` |
+| **Interface (`web/`), adresse de la démo** | serveur de Lucas (VPS), derrière son proxy HTTPS | **`https://amnesia.lucasnicolas.dev`** | automatique : moins de 2 minutes après chaque fusion sur `main` qui touche `web/` |
+| Interface, copie sur Vercel | Vercel, offre gratuite (Hobby), projet `amnesia` | `https://amnesia-iota.vercel.app` | bloquée jusqu'au 6 décembre après-midi (quota d'envoi, voir plus bas) |
 | API + Timestral (`src/hack/`) | machine avec GPU de Lucas, derrière son proxy HTTPS | `https://api.lucasnicolas.dev/amnesia` | à la main : Lucas lance `amnesia-deploy` |
 | ClickHouse, Langfuse, Mistral | services cloud | voir `.env` | — |
 
 Vérifier l'API : `curl https://api.lucasnicolas.dev/amnesia/health`. La réponse dit quel moteur tourne (`engine`) et si chaque étage est réel ou factice (`stages`).
 
-## L'interface : le workflow `web`
+## L'interface sur le serveur de Lucas (adresse de la démo)
+
+Chaque minute, le serveur regarde `main`. Si `web/` a changé, il construit une nouvelle version à côté de celle en ligne (`npm ci` puis `npm run build`, environ 1 minute), bascule dessus et redémarre. Si la construction échoue, la version en ligne ne bouge pas, et ce commit n'est pas retenté tant qu'un nouveau commit ne change pas `web/`.
+
+- Voir ce qui tourne : `https://amnesia.lucasnicolas.dev` ; le commit en ligne est dans `~/deploy/amnesia-web/current/.commit` sur le serveur.
+- Les journaux, côté Lucas : `journalctl --user -u amnesia-web-deploy -n 50` (construction) et `journalctl --user -u amnesia-web -n 50` (serveur).
+- Forcer une reconstruction : `~/deploy/amnesia-web/deploy.sh --force`.
+
+Les mêmes variables que sur Vercel (tableau plus bas) sont dans `~/deploy/amnesia-web/env` sur le serveur.
+
+## Le quota de Vercel
+
+L'offre gratuite accepte 5 000 envois de fichiers par jour, et chaque déploiement envoie environ 1 090 fichiers. Le 5 décembre, le cinquième déploiement a dépassé ce quota : Vercel refuse tout envoi pendant 24 heures, et le workflow `web` échoue à l'étape « Deploy » jusque-là. La version de 14h54 reste en ligne sur `amnesia-iota.vercel.app`.
+
+## L'interface sur Vercel : le workflow `web`
 
 Fichier : `.github/workflows/web-deploy.yml`. Il se lance à chaque commit qui arrive sur `main`, et sur les pull requests qui touchent `web/`.
 
