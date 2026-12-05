@@ -19,19 +19,22 @@ def client() -> Mistral:
 
 
 def answer_text(content: object) -> str:
-    """The answer of a Mistral message, as plain text.
+    """The model's answer as plain text.
 
-    Mistral Large 4 returns a list of chunks: its reasoning (type "thinking"), then the answer
-    (type "text"). Only the answer is kept: the reasoning is prose, and would break JSON parsing.
+    Mistral Large 4 reasons before it answers and returns a list of chunks: its thinking, then
+    its text. Only the text is the answer. The thinking must never reach a JSON parser or a
+    user's screen.
     """
-    if content is None or isinstance(content, str):
-        return content or ""
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
     parts = []
     for chunk in content:
-        is_dict = isinstance(chunk, dict)
-        kind = chunk.get("type") if is_dict else getattr(chunk, "type", None)
+        kind = chunk.get("type") if isinstance(chunk, dict) else getattr(chunk, "type", None)
         if kind == "text":
-            parts.append(chunk.get("text", "") if is_dict else chunk.text)
+            text = chunk.get("text") if isinstance(chunk, dict) else getattr(chunk, "text", "")
+            parts.append(text or "")
     return "".join(parts)
 
 

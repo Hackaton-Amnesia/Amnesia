@@ -1,29 +1,30 @@
-"""hack.llm.answer_text: the answer of a Mistral message, without its reasoning."""
+"""`answer_text`: only the model's text is the answer, never its thinking. No network."""
 
-import json
+import os
 
-from mistralai.client.models import TextChunk, ThinkChunk
+os.environ["LANGFUSE_TRACING_ENABLED"] = "false"
+
+from types import SimpleNamespace
 
 from hack.llm import answer_text
 
 
-def test_plain_string_is_kept():
-    assert answer_text('{"summary": "ok"}') == '{"summary": "ok"}'
-
-
-def test_none_is_empty():
+def test_plain_string_and_none():
+    assert answer_text("bonjour") == "bonjour"
     assert answer_text(None) == ""
 
 
-def test_reasoning_chunk_is_dropped_and_the_answer_parses():
-    # What mistral-large-4 returned on 2026-12-05: reasoning first, then the JSON answer.
-    content = [
-        ThinkChunk(thinking=[TextChunk(text="The user wants me to act as a stock agent...")]),
-        TextChunk(text='{"summary": "1 transfert", "transfers": []}'),
+def test_thinking_chunks_are_dropped():
+    thinking = SimpleNamespace(
+        type="thinking", thinking=[SimpleNamespace(type="text", text="je réfléchis")]
+    )
+    chunks = [
+        thinking,
+        SimpleNamespace(type="text", text='{"summary": "ok", '),
+        SimpleNamespace(type="text", text='"transfers": []}'),
     ]
-    assert json.loads(answer_text(content)) == {"summary": "1 transfert", "transfers": []}
-
-
-def test_chunks_given_as_dicts():
-    content = [{"type": "thinking", "thinking": []}, {"type": "text", "text": "bonjour"}]
-    assert answer_text(content) == "bonjour"
+    assert answer_text(chunks) == '{"summary": "ok", "transfers": []}'
+    assert (
+        answer_text([{"type": "thinking", "thinking": []}, {"type": "text", "text": "réponse"}])
+        == "réponse"
+    )

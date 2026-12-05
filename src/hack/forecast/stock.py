@@ -222,12 +222,15 @@ def _load_store(client, store_id: str, as_of: date, top_n: int) -> list[dict]:
     if not items:
         return []
     listed = ", ".join(_sql_item(item) for item in items)
+    # `prefer_column_name_to_alias` : sans ce réglage, l'alias `date` (du texte) masque la colonne
+    # `date` dans le WHERE, et ClickHouse refuse de comparer du texte à une date (code 386).
     inventory = _frame(
         client,
         f"""
         SELECT toString(date) AS date, item_id, toFloat64(on_hand) AS on_hand
         FROM {database}.inventory
         WHERE item_id IN ({listed}) AND date <= {_sql_date(as_of)}
+        SETTINGS prefer_column_name_to_alias = 1
         """,
     )
     sales = _frame(
@@ -236,6 +239,7 @@ def _load_store(client, store_id: str, as_of: date, top_n: int) -> list[dict]:
         SELECT toString(date) AS date, item_id, toFloat64(units) AS units
         FROM {database}.sales
         WHERE item_id IN ({listed}) AND date <= {_sql_date(as_of)}
+        SETTINGS prefer_column_name_to_alias = 1
         """,
     )
     catalog = _frame(
