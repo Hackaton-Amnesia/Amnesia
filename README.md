@@ -6,6 +6,13 @@ Amnesia sees stockouts and overstock coming in a retailer's stores, proposes tra
 
 Stack: **Timestral** (forecasts) · **Mistral Large 4** (decides) · **ClickHouse** (stores everything) · **Langfuse** (traces everything).
 
+## Langfuse
+
+- Project: https://cloud.langfuse.com/project/cmxaa33u402n4ad0es3al5f9w
+- One complete run, Texas, from forecast to both human approvals (run `5957d41a`): https://cloud.langfuse.com/project/cmxaa33u402n4ad0es3al5f9w/traces/7fa2a749f7c9bebac80aec7c6c5094f9
+
+Every run has one trace, with one span per step and per tool call, its latency, its cost and its scores. The API returns the link of each run's trace in `langfuse_trace_url`.
+
 ## Run it
 
 ```bash
