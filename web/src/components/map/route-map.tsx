@@ -7,7 +7,7 @@ import { itemShortName } from '@/lib/item-names';
 import L, { type Map as LeafletMap } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
   CircleMarker,
   MapContainer,
@@ -81,6 +81,17 @@ export default function RouteMap(props: RouteMapProps) {
   const [zoom, setZoom] = useState(4);
   /** Labels (route chips, store names) only from regional zoom; national view shows state summaries. */
   const detail = zoom >= DETAIL_ZOOM;
+  // cacheComponents keeps a left page alive in a hidden <Activity>: its effects are torn down
+  // (Leaflet map removed) but the tree stays. Coming back would revive the dead map and crash
+  // ("Map container is being reused"). So the map only exists while the page is visible, and a
+  // fresh one is built on every return.
+  const [visible, setVisible] = useState(false);
+  useLayoutEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- mount/unmount toggle, see above
+    setVisible(true);
+    return () => setVisible(false);
+  }, []);
+  if (!visible) return <div className="h-full w-full" />;
   return (
     // MapContainer ignores className changes after mount: toggled classes live on the wrapper.
     <div

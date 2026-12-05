@@ -7,6 +7,7 @@ import os
 import urllib.request
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from urllib.parse import urlencode
 
 from hack.api.kpis import DEPTS, dept_of
 from hack.api.mock import STORES
@@ -208,18 +209,42 @@ def _langfuse_get(path: str, timeout: float = 6.0) -> dict:
         return json.load(res)
 
 
-def fetch_observations(trace_id: str, io: bool = False, timeout: float = 6.0) -> list[dict]:
-    """Every observation of a trace, from the Langfuse public API. io=True adds inputs and outputs."""
+MAX_OBSERVATION_PAGES = 20  # 20 pages of 1000 (or 100 with inputs and outputs): ample for a run
+
+
+def fetch_observations(
+    trace_id: str, io: bool = False, timeout: float = 6.0, observation_id: str | None = None
+) -> list[dict]:
+    """Every observation of a trace, from the Langfuse public API. io=True adds inputs and outputs.
+
+    `observation_id` reads that one observation only: inputs and outputs of a whole run take
+    minutes to come back, one observation takes under a second.
+
+    Langfuse answers page by page: follow `meta.cursor` until it is gone. A page may be empty
+    while a cursor is still present, so the cursor alone decides when to stop.
+    """
     fields = "core,basic,usage,model" + (",io,metadata" if io else "")
-    return (
-        _langfuse_get(
-            f"/api/public/v2/observations?fields={fields}&traceId={trace_id}"
-            f"&fromStartTime={(datetime.now(UTC) - timedelta(days=2)).date().isoformat()}T00:00:00Z"
-            f"&limit={100 if io else 200}",
-            timeout,
-        ).get("data")
-        or []
-    )
+    since = (datetime.now(UTC) - timedelta(days=2)).date().isoformat()
+    query = {
+        "fields": fields,
+        "traceId": trace_id,
+        "fromStartTime": f"{since}T00:00:00Z",
+        "limit": 100 if io else 1000,
+    }
+    if observation_id:
+        query["filter"] = json.dumps(
+            [{"type": "string", "column": "id", "operator": "=", "value": observation_id}]
+        )
+    found: list[dict] = []
+    cursor = None
+    for _ in range(MAX_OBSERVATION_PAGES):
+        page_query = {**query, **({"cursor": cursor} if cursor else {})}
+        page = _langfuse_get(f"/api/public/v2/observations?{urlencode(page_query)}", timeout)
+        found.extend(page.get("data") or [])
+        cursor = (page.get("meta") or {}).get("cursor")
+        if not cursor:
+            break
+    return found
 
 
 MAX_IO_CHARS = 20_000
