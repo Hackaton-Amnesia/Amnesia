@@ -555,8 +555,11 @@ class _StoreSql:
         ]
 
 
-def test_store_queries_do_not_alias_a_column_to_the_name_filtered_in_where():
-    """`toString(date) AS date ... WHERE date <= toDate(...)` : erreur 386 sur le vrai serveur."""
+def test_store_queries_never_compare_the_text_alias_date_to_a_date():
+    """`toString(date) AS date ... WHERE date <= toDate(...)` : erreur 386 sur le vrai serveur.
+
+    Une requête qui garde l'alias `date` doit porter `prefer_column_name_to_alias = 1`.
+    """
     from hack.forecast.stock import _load_store
 
     client = _StoreSql()
@@ -567,4 +570,5 @@ def test_store_queries_do_not_alias_a_column_to_the_name_filtered_in_where():
     assert loaded[0]["demand"].iloc[-1] == 3.0
     filtered = [sql for sql in client.sql if "WHERE" in sql and "date <=" in sql]
     assert len(filtered) == 3
-    assert not any(" AS date" in sql for sql in filtered)
+    risky = [sql for sql in filtered if " AS date" in sql]
+    assert all("prefer_column_name_to_alias = 1" in sql for sql in risky)

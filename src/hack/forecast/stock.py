@@ -222,22 +222,24 @@ def _load_store(client, store_id: str, as_of: date, top_n: int) -> list[dict]:
     if not items:
         return []
     listed = ", ".join(_sql_item(item) for item in items)
-    # L'alias s'appelle `day`, pas `date` : ClickHouse lit un alias dans le WHERE avant la
-    # colonne du même nom, et `toString(date) <= toDate(...)` est refusé (erreur 386).
+    # `prefer_column_name_to_alias` : sans ce réglage, l'alias `date` (du texte) masque la colonne
+    # `date` dans le WHERE, et ClickHouse refuse de comparer du texte à une date (code 386).
     inventory = _frame(
         client,
         f"""
-        SELECT toString(date) AS day, item_id, toFloat64(on_hand) AS on_hand
+        SELECT toString(date) AS date, item_id, toFloat64(on_hand) AS on_hand
         FROM {database}.inventory
         WHERE item_id IN ({listed}) AND date <= {_sql_date(as_of)}
+        SETTINGS prefer_column_name_to_alias = 1
         """,
     )
     sales = _frame(
         client,
         f"""
-        SELECT toString(date) AS day, item_id, toFloat64(units) AS units
+        SELECT toString(date) AS date, item_id, toFloat64(units) AS units
         FROM {database}.sales
         WHERE item_id IN ({listed}) AND date <= {_sql_date(as_of)}
+        SETTINGS prefer_column_name_to_alias = 1
         """,
     )
     catalog = _frame(
@@ -257,14 +259,14 @@ def _load_store(client, store_id: str, as_of: date, top_n: int) -> list[dict]:
         )
         sale_rows = sales[sales["item_id"] == item_id] if not sales.empty else sales
         on_hand = daily_on_hand(
-            stock_rows["day"] if not stock_rows.empty else [],
+            stock_rows["date"] if not stock_rows.empty else [],
             stock_rows["on_hand"] if not stock_rows.empty else [],
             as_of,
         )
         if not _finite(on_hand):
             continue
         demand = daily_units(
-            sale_rows["day"] if not sale_rows.empty else [],
+            sale_rows["date"] if not sale_rows.empty else [],
             sale_rows["units"] if not sale_rows.empty else [],
             on_hand.index,
         )

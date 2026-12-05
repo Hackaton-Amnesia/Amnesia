@@ -285,7 +285,11 @@ def langfuse_trace(run: Run, observations: list[dict]) -> dict:
     def agent_of(o: dict) -> str | None:
         while o:
             if o.get("type") == "AGENT":
-                return o.get("name")
+                name = o.get("name") or ""
+                # The engine's span is `state_TX`; actions and the timeline say `state_agent_TX`.
+                if name.startswith("state_") and not name.startswith("state_agent_"):
+                    return f"state_agent_{name[len('state_') :]}"
+                return name
             o = by_id.get(o.get("parentObservationId"))
         return None
 

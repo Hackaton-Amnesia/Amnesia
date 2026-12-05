@@ -11,7 +11,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
-from hack.api import views
+from hack.api import chat, views
 from hack.api.mock import MockEngine
 from hack.api.models import (
     Action,
@@ -207,3 +207,27 @@ def put_instructions(agent: str, body: InstructionsIn) -> dict:
         metadata={"version": saved["version"]},
     )
     return saved
+
+
+# ---------- talk to the orchestrator ----------
+
+
+@app.post("/runs/{run_id}/chat", response_model=chat.ChatReply)
+def chat_with_orchestrator(run_id: str, body: chat.ChatIn) -> chat.ChatReply:
+    """Ask the orchestrator about this run: its state, the agents, the decisions, the stock.
+
+    It answers through Mistral with read-only tools over the run. It cannot decide anything.
+    """
+    run = _run_or_404(run_id)
+    eng = engine()
+    tracer = getattr(eng, "tracer", None)
+    try:
+        if tracer is None:  # mock engine: no run trace to attach to
+            return chat.answer(eng, run_id, body)
+        with tracer.span(run, "chat", as_type="agent", input={"question": body.message}) as span:
+            reply = chat.answer(eng, run_id, body)
+            span.update(output=reply.reply)
+            return reply
+    except RuntimeError as err:  # no Mistral key, or the agent gave up (steps, budget)
+        missing_key = "MISTRAL_API_KEY" in str(err)
+        raise HTTPException(503 if missing_key else 502, str(err)) from None
