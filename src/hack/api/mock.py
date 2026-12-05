@@ -12,6 +12,7 @@ import uuid
 import zlib
 from datetime import UTC, date, datetime, timedelta
 
+from hack.api.kpis import MockKpis
 from hack.api.models import (
     Action,
     Alert,
@@ -75,6 +76,27 @@ def _cat(item_id: str) -> str:
 
 class MockEngine:
     name = "mock"
+    kpis = MockKpis()
+
+    def usage(self, run_id: str) -> dict[str, dict]:
+        run = self._runs[run_id]
+        return {s.agent: {"model": "mistral-large-4"} for s in run.timeline if s.tokens_in}
+
+    def trace_graph(self, run: Run) -> dict:
+        from hack.api.views import timeline_trace
+
+        return timeline_trace(run)
+
+    def rerun(self, run_id: str, agent: str, model: str) -> dict:
+        """Pretend to run one agent again on another model: new cost, same summary."""
+        from hack.api.views import agent_calls
+        from hack.harness.pricing import cost_usd
+
+        call = next(
+            c for c in agent_calls(self.get_run(run_id), self.usage(run_id)) if c["agent"] == agent
+        )
+        cost = cost_usd(model, call["tokens_in"], call["tokens_out"]) or 0.0
+        return {**call, "model": model, "cost_usd": cost, "status": "done"}
 
     def __init__(self) -> None:
         self._runs: dict[str, Run] = {}
@@ -163,6 +185,9 @@ class MockEngine:
     def _apply(self, run: Run, action: Action, body: DecisionIn) -> Action:
         if action.status != "pending":
             raise ValueError(f"action already decided: {action.status}")
+        expected = f"awaiting_{action.stage}_approval"
+        if run.status != expected:
+            raise ValueError(f"action not open for decision: run is {run.status}, not {expected}")
         if body.decision == "edit" and body.qty is None:
             raise ValueError("qty is required when decision = edit")
         action.decision, action.decided_by, action.decided_at = body.decision, body.by, _now()
@@ -425,6 +450,12 @@ def _fake_forecast(series_id: str, as_of: date, horizon_days: int) -> Forecast:
     )
     weekly_step = horizon_days > 28
     n, span = (13, 7) if weekly_step else (28, 1)
+    if weekly_step:  # weekly forecast against weekly history: 17 full weeks ending at as_of
+        days, values = hist_days[-119:], history.value[-119:]
+        history = Points(
+            ts=[days[i + 6] for i in range(0, 119, 7)],
+            value=[sum(values[i : i + 7]) for i in range(0, 119, 7)],
+        )
     fut = [as_of + timedelta(days=span * (i + 1)) for i in range(n)]
     med = [round(level(d) * span, 1) for d in fut]
     widen = [1 + 0.012 * i for i in range(n)]

@@ -48,7 +48,10 @@ Pour prendre un lot : écrire son prénom dans le tableau, créer le ticket GitH
 - [ ] Backtest : les 28 jours avant `as_of` sont cachés, prévus, comparés ; MASE, WQL, couverture q10–q90 dans `backtests`, et le résultat face au naïf saisonnier (7 jours) collé dans le ticket, bon ou mauvais
 - [ ] `signals` remplie : demande médiane et q90, stock, écart, `kind`, `days_to_stockout`, `reliability` selon les seuils de `AGENTS.md` §4
 - [ ] Scores `mase` et `coverage_80` posés sur la trace Langfuse
-- [ ] Demander aux mentors comment appeler Timestral depuis le SQL du cluster ; l'utiliser si ça marche
+- [ ] Timestral depuis le SQL : vérifié le 5 décembre à 13h50, notre service ClickHouse n'a aucune fonction Timestral. On garde l'appel Python ; demander aux mentors seulement si quelqu'un est libre
+- [ ] **Piège** : `hack.backtest.run_backtest` a `season=24` par défaut et cache la fin de la série entière. Pour M5 : `season=7` et coupe à `as_of`, sinon le MASE est faux et le backtest voit après `as_of`
+- [ ] Une exécution réelle à `as_of = 2016-05-22` gardée en base, et un script qui note ses prévisions contre les ventes du jury dès qu'elles sont chargées (MASE, WQL, couverture, score Langfuse)
+- [ ] `pipeline.run` renvoie le texte du SQL de sélection, les paramètres de l'appel Timestral et le nombre de séries prévues sur 30 490 ; `top_n` monté aussi haut que le CPU le permet
 
 ---
 
@@ -67,6 +70,9 @@ Pour prendre un lot : écrire son prénom dans le tableau, créer le ticket GitH
 - [ ] Le superviseur tient compte des transferts **approuvés ou refusés** avant de commander
 - [ ] Les 3 agents d'État tournent en parallèle ; une sortie JSON invalide est rejouée une fois
 - [ ] Développement sur `mistral-small-latest` et un seul État ; le coût d'une exécution complète en `mistral-large-4` est collé dans le ticket
+- [ ] `plan_run` : le superviseur ouvre l'exécution par un plan (États, catégories, `top_n`, raison) en `mistral-large-4`, écrit dans `agent_outputs` (`AGENTS.md` §1, point 1)
+- [ ] Chaque action porte `service_level` (`median` ou `q90`) et sa raison cite le calendrier quand il compte (outil `get_calendar`) ; la quantité reste celle de `signals`
+- [ ] Si le budget manque : agents d'État sur un petit modèle, superviseur toujours en `mistral-large-4`
 
 ---
 
@@ -85,6 +91,9 @@ Pour prendre un lot : écrire son prénom dans le tableau, créer le ticket GitH
 - [ ] `cost_usd` et `langfuse_trace_url` renvoyés par `GET /runs/{id}` ; `timeline[]` rempli
 - [ ] `GET /runs/latest` sert une exécution déjà calculée (plan B si le wifi tombe)
 - [ ] Le rendu : vidéo, lien Langfuse, section « Built during event » du README, soumis avant 16h45
+- [ ] L'exécution montrée au jury a `stages = {forecast: real, agents: real}` ; `GET /runs/latest` ne doit jamais servir une exécution `stub`
+- [ ] L'étape `plan` ouvre la frise ; l'étape de prévision porte `sql` et `forecast_call` (`AGENTS.md` §5.4)
+- [ ] Une trace `mistral-large-4` affiche un coût non nul dans Langfuse ; sinon `cost_details` dans `hack.llm.chat`, à voir avec la personne qui tient ce fichier. Prix de `harness/pricing.py` vérifiés
 
 ---
 
@@ -103,3 +112,6 @@ Pour prendre un lot : écrire son prénom dans le tableau, créer le ticket GitH
 - [ ] **Carte de backtest** toujours visible : MASE, couverture, nombre de séries, face au naïf
 - [ ] **Frise des agents** : qui a travaillé, combien de temps, tokens, coût ; coût total de l'exécution ; lien vers la trace Langfuse
 - [ ] États vide, chargement et erreur sur chaque écran ; le stock est étiqueté « simulé »
+- [ ] Le plan de l'orchestrateur en tête de la frise ; le SQL et l'appel Timestral dépliables sur l'étape de prévision
+- [ ] Le niveau de service écrit à côté de chaque quantité (« 310 à 50 %, 420 à 90 % »), et celui que l'agent recommande mis en avant
+- [ ] Un bandeau visible quand un étage de l'exécution est `stub`

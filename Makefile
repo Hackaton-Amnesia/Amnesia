@@ -29,8 +29,8 @@ data-schema:   ## lot data : series_meta, inventory, vues (après make schema)
 	uv run python -c "from hack import data; data.init_schema(); print('data schema ok')"
 data-load:     ## lot data : copie M5 (m5_sales ou Hugging Face) dans raw_series (N=50 : sous-ensemble)
 	uv run python -c "from hack import data; print(data.load_m5($(or $(N),None)))"
-data-inventory: ## lot data : stock simulé à AS_OF (ex. make data-inventory AS_OF=2016-04-24)
-	uv run python -c "import datetime as d; from hack import data; print(data.build_inventory(d.date.fromisoformat('$(AS_OF)')))"
+data-inventory: ## lot data : stock simulé à AS_OF, gardé s'il existe (ex. make data-inventory AS_OF=2016-04-24 ; FORCE=1 le reconstruit)
+	uv run python -c "import datetime as d; from hack import data; print(data.build_inventory(d.date.fromisoformat('$(AS_OF)'), force=bool('$(FORCE)')))"
 .PHONY: pipeline-schema
 pipeline-schema: ## lot forecast : table signals
 	uv run python -c "from hack.forecast import init_schema; init_schema(); print('forecast schema ok')"

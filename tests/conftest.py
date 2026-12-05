@@ -1,9 +1,18 @@
-"""Les tests écrivent dans une base à part (`hackathon_test`), jamais dans `hackathon`.
+"""Les tests écrivent dans une base à part, jamais dans `hackathon`.
+
+Chaque lancement a SA base (`hackathon_test_<utilisateur>_<pid>`) : plusieurs personnes peuvent
+lancer les tests en même temps sur le ClickHouse partagé sans supprimer la base des autres.
+Pour imposer un nom : `CH_TEST_DATABASE`.
 
 Hôte et mot de passe : ceux de `.env`, ou `CH_HOST`/`CH_PORT`/`CH_PASSWORD` dans l'environnement.
 Sans ClickHouse joignable, les tests qui en ont besoin sont sautés.
 """
 
+import getpass
 import os
+import re
 
-os.environ["CH_DATABASE"] = os.environ.get("CH_TEST_DATABASE", "hackathon_test")
+_user = re.sub(r"[^a-z0-9]", "", getpass.getuser().lower())[:16] or "x"
+os.environ["CH_DATABASE"] = (
+    os.environ.get("CH_TEST_DATABASE") or f"hackathon_test_{_user}_{os.getpid()}"
+)

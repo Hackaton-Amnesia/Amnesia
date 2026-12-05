@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any, Protocol
 
+from hack.api.kpis import NoKpis
 from hack.api.mock import NEEDS, STORES, TRANSFERS, _alert, _fake_forecast
 from hack.api.models import Alert, BacktestSummary, Forecast, Need, StateReport, SupervisorReport
 
@@ -185,6 +186,11 @@ def real_series(run_id: str, series_id: str, as_of: date, horizon: int) -> Forec
         parameters={"s": series_id, "a": as_of},
     ).result_rows
     actual = dict(hist)
+    if steps == 13:  # weekly forecast against weekly history: full weeks ending at as_of
+        tail = hist[-(len(hist) // 7) * 7 :] if len(hist) >= 7 else []
+        hist = [
+            (tail[i + 6][0], sum(v for _, v in tail[i : i + 7])) for i in range(0, len(tail), 7)
+        ]
     return Forecast(
         series_id=series_id, horizon_days=horizon, step="day" if steps == 28 else "week",
         made_at=live[0][7], model_size=live[0][6], forecast_id=live[0][0],
@@ -242,7 +248,10 @@ def _available(module: str, *names: str) -> bool:
 class Ports:
     """What the engine calls. `stages` tells which parts are real."""
 
-    def __init__(self, forecast: str | None = None, agents: str | None = None) -> None:
+    def __init__(
+        self, forecast: str | None = None, agents: str | None = None, kpis: Any = None
+    ) -> None:
+        self.kpis = kpis or NoKpis()  # stock and demand per store / department / item
         self.stages = {
             "forecast": forecast or ("real" if _available("hack.forecast", "run") else "stub"),
             "agents": agents
