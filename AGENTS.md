@@ -110,6 +110,7 @@ Statuts d'une exécution : `forecasting → state_planning → awaiting_state_ap
 
 ## 4. Les règles des agents
 
+- **Tout appel à un modèle est tracé dans Langfuse. Exigence du projet, sans exception.** Mistral ne s'appelle que par `hack.llm.chat` ; Timestral ne s'utilise que dans le paquet `hack.forecast`, par `forecast_series` ou `forecast_batch`. Ces fonctions sont décorées `@observe` : entrée, sortie, modèle, tokens et durée vont dans la trace. Aucun autre fichier n'instancie un client de modèle ni n'appelle `chat.complete` directement, y compris dans un script ou un essai. Un appel sans trace bloque la fusion : `tests/test_tracing_rule.py` échoue dès qu'un fichier de `src/hack/` contourne ces fonctions. Un nouveau modèle passe par une fonction `@observe` ajoutée à `hack/llm.py`, puis par ce test.
 - **Les chiffres viennent de ClickHouse.** Un agent ne calcule ni n'invente une quantité : il la lit dans `signals` et `forecasts`, et chaque action cite le `forecast_id` dont elle sort.
 - **Chaque quantité a deux valeurs** : à la médiane et au q90 (« transférer 310 unités à la médiane, 420 pour couvrir le q90 »).
 - **Un agent ne peut que proposer.** Il écrit une action `pending` ; seul un humain la fait avancer.
@@ -197,6 +198,8 @@ Dans `raw_series`, la colonne `source` vaut `m5` ; les séries agrégées par ra
 | GET | `/runs/{run_id}/forecast?series_id=&horizon=` | `{history: {ts[], value[]}, forecast: {ts[], median[], q10[], q90[]}, backtest: {ts[], actual[], median[], q10[], q90[]}}` ; `horizon` = 28 ou 91 |
 | POST | `/actions/{action_id}/decision` `{decision: approve\|edit\|reject, qty?, by}` | l'action mise à jour ; quand toutes les actions d'une étape sont décidées, l'exécution repart |
 | GET | `/runs/latest` | la dernière exécution terminée (plan B de la démo) |
+| GET | `/runs/{run_id}/trace/{observation_id}` | ce qu'un nœud de la trace a reçu et produit : `{input, output, metadata, model, status_message, langfuse_url}`, lu dans Langfuse par l'API |
+| GET / PUT | `/agents/{agent}/instructions` `{text, by}` | consignes permanentes d'un agent (ticket #5) : `{agent, text, by, updated_at, version}` ; ajoutées au prompt système par `hack.llm.chat` dès l'appel suivant, version dans les métadonnées de la génération |
 
 `timeline[]` : `{step, agent, started_at, duration_ms, tokens_in, tokens_out, cost_usd, summary}`.
 **(proposé)** Champs facultatifs sur l'étape de prévision : `sql` (le texte de la requête de sélection) et `forecast_call` : `{model_name, model_size, context_length, horizon, n_series}`.
