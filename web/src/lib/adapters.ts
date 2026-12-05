@@ -90,6 +90,8 @@ export interface ApiAction {
   supersedes?: string | null;
   superseded_by?: string | null;
   instruction?: string | null;
+  /** Everything the agent wrote, including fields not mapped above. */
+  payload?: Record<string, unknown>;
 }
 
 export interface ApiStateReport {
@@ -194,6 +196,9 @@ export function toApiHorizon(h: ForecastHorizon): 28 | 91 {
 
 const asState = (s: string): StateId => s as StateId;
 
+const numberOrNull = (v: unknown): number | null =>
+  typeof v === 'number' && Number.isFinite(v) ? v : null;
+
 /** Flat API action -> front action with nested `payload`. */
 export function adaptAction(a: ApiAction, createdAt?: string): Action {
   const base = {
@@ -239,7 +244,13 @@ export function adaptAction(a: ApiAction, createdAt?: string): Action {
   return {
     ...base,
     kind: 'order',
-    payload: { kind: 'order', ...common, store_id: a.store_id ?? '' },
+    payload: {
+      kind: 'order',
+      ...common,
+      store_id: a.store_id ?? '',
+      service_level: numberOrNull(a.payload?.service_level),
+      qty_service_level: numberOrNull(a.payload?.qty_service_level),
+    },
   };
 }
 

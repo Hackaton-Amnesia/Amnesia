@@ -41,6 +41,7 @@ import {
   actionState,
   decidedQty,
   decisionBlocker,
+  serviceLevel,
 } from './decision-utils';
 import { useDecide } from './use-decide';
 import { DeptName, ItemName } from '@/components/shared/item-name';
@@ -113,6 +114,7 @@ function DecisionBody({ action, run, onDone }: { action: Action; run: Run; onDon
   const [qtyText, setQtyText] = useState(String(action.payload.qty_median));
 
   const p = action.payload;
+  const sl = serviceLevel(action);
   const { from, to } = actionRoute(action);
   const blocker = decisionBlocker(action, run);
   const busy = pendingActionId === action.action_id;
@@ -165,6 +167,14 @@ function DecisionBody({ action, run, onDone }: { action: Action; run: Run; onDon
           <span className="text-xs text-muted-foreground">
             Médiane : 1 cas sur 2. q90 : 9 cas sur 10.
           </span>
+          {sl && (
+            <span className="num mt-2 text-sm">
+              Niveau de service visé : <span className="font-semibold">{sl.pct} %</span>. À ce
+              niveau, il faut commander <span className="font-semibold">{formatQty(sl.qty)} unités</span>{' '}
+              (demande prévue à {sl.pct} %, moins le stock et les transferts approuvés). C’est la
+              quantité signée par « Approuver ».
+            </span>
+          )}
         </section>
 
         <section className="flex flex-col gap-2">
@@ -248,7 +258,7 @@ function DecisionBody({ action, run, onDone }: { action: Action; run: Run; onDon
             )}
             <p className="text-xs text-muted-foreground">
               Proposition de l’agent : {formatQty(p.qty_median)} (médiane) · {formatQty(p.qty_q90)}{' '}
-              (q90).
+              (q90){sl ? ` · ${formatQty(sl.qty)} (${sl.pct} % de service)` : ''}.
             </p>
           </form>
         ) : (
