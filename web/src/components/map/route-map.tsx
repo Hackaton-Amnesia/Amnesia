@@ -3,6 +3,7 @@
 // Leaflet map (client-only: loaded through next/dynamic with ssr: false by carte-view.tsx).
 // Stores = circle markers, distribution centres = squares, agent decisions = Bézier arcs.
 
+import { itemShortName } from '@/lib/item-names';
 import L, { type Map as LeafletMap } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import Link from 'next/link';
@@ -21,21 +22,20 @@ import {
 
 import { formatQty } from '@/components/shared/qty-range';
 import { StoreName } from '@/components/shared/store-name';
-import { edgeSentence, nodeSentence } from '@/components/graph/flow-graph';
-import { itemName } from '@/lib/item-names';
+import { nodeSentence } from '@/components/graph/flow-graph';
 import {
   ACTION_STATUS_LABELS,
   RELIABILITY_LABELS,
   STATE_COLORS,
   STATE_LABELS,
   STATES,
+  STORE_INFO,
   STORES,
-  storeLabel,
 } from '@/lib/constants';
 import { DC_GEO, NATIONAL_BOUNDS, STATE_OUTLINES, STORE_GEO } from '@/lib/geo';
 import type { FlowNode, StateId } from '@/lib/types';
 
-import { AgentBadge, useDecisionStory } from '@/components/decision-inspector';
+import { AgentBadge } from '@/components/decision-inspector';
 import './map.css';
 import { dashFor, qtyWeight, ROUTE_COLORS, type MapRoute } from './routes';
 import { UsBasemap } from './us-basemap';
@@ -96,11 +96,7 @@ export default function RouteMap(props: RouteMapProps) {
         attributionControl
       >
         <MapReady onMapReady={props.onMapReady} onZoom={setZoom} />
-        {offline ? (
-          <OfflineBackground />
-        ) : (
-          <UsBasemap dark={dark} />
-        )}
+        {offline ? <OfflineBackground /> : <UsBasemap dark={dark} />}
 
         {/* Panes mount their children once created: routes < stores. No pulse / flowing dots. */}
         <Pane name="carte-routes" style={{ zIndex: 410 }}>
@@ -266,7 +262,7 @@ function RouteArc({
       <Polyline
         positions={route.arc.points}
         eventHandlers={handlers}
-        pathOptions={{ color: '#000', weight: Math.max(halo, 18), opacity: 0 }}
+        pathOptions={{ color: '#000', weight: Math.max(halo, 24), opacity: 0 }}
       >
         <Tooltip pane="tooltipPane" sticky className="carte-hover" opacity={0.97}>
           <RouteHover route={route} />
@@ -311,31 +307,21 @@ function RouteArc({
 }
 
 function RouteHover({ route }: { route: MapRoute }) {
-  const story = useDecisionStory(route.action_id);
   const e = route.edge;
-  const from = route.fromId.startsWith('dc_') ? DC_GEO[route.state].name : storeLabel(e.source);
+  const city = (id: string) => STORE_INFO[id as keyof typeof STORE_INFO]?.city ?? id;
+  const from = route.fromId.startsWith('dc_') ? 'Fournisseur' : city(e.source);
+  const unsure = e.reliability !== 'reliable';
   return (
-    <div className="flex flex-col gap-1">
-      <span className="text-xs font-medium tracking-wide text-slate-500 uppercase">
-        {e.kind === 'transfer' ? 'Transfert' : 'Commande fournisseur'} ·{' '}
-        {ACTION_STATUS_LABELS[e.status]}
+    <div className="flex flex-col gap-0.5">
+      <span className="text-sm font-semibold">
+        {itemShortName(e.item_id)} : {from} → {city(e.target)}
       </span>
-      <span className="max-w-[340px] text-sm font-semibold whitespace-normal">
-        {edgeSentence(e)}
+      <span className="text-xs text-muted-foreground">
+        {formatQty(e.qty_median)} médiane, {formatQty(e.qty_q90)} q90,{' '}
+        {ACTION_STATUS_LABELS[e.status].toLowerCase()}
+        {unsure ? `, prévision ${RELIABILITY_LABELS[e.reliability]}` : ''}
       </span>
-      {story?.headline && (
-        <span className="max-w-[340px] text-xs whitespace-normal text-slate-600">
-          {story.headline}
-        </span>
-      )}
-      <span className="text-xs text-slate-600">
-        {from} → {storeLabel(e.target)} · {itemName(e.item_id)} ({e.item_id})
-      </span>
-      <span className="text-xs text-slate-600">
-        {formatQty(e.qty_median)} à la médiane · {formatQty(e.qty_q90)} au q90 · prévision{' '}
-        {RELIABILITY_LABELS[e.reliability]}
-      </span>
-      <span className="text-xs text-[#b93a09]">Cliquer pour ouvrir la décision</span>
+      <span className="text-xs text-[#b93a09]">Cliquer pour décider</span>
     </div>
   );
 }
@@ -597,7 +583,11 @@ function StateSummaries({
                 title={`Zoomer sur ${STATE_LABELS[s]}`}
               >
                 <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-                  <span aria-hidden className="size-2" style={{ background: STATE_COLORS[s].hex }} />
+                  <span
+                    aria-hidden
+                    className="size-2"
+                    style={{ background: STATE_COLORS[s].hex }}
+                  />
                   {STATE_LABELS[s]}
                 </span>
                 <span className="text-xs text-muted-foreground">
