@@ -94,7 +94,7 @@ def test_loop_runs_tool_then_validates_final_answer():
     ]
     assert json.loads(res.steps[0].result)["on_hand"] == 42
     assert (res.llm_calls, res.tokens_in, res.tokens_out) == (2, 200, 40)
-    assert res.cost_usd == pytest.approx((200 * 1.36 + 40 * 4.18) / 1e6, abs=1e-6)
+    assert res.cost_usd == pytest.approx((200 * 0.70 + 40 * 2.10) / 1e6, abs=1e-6)
     # the tool result went back to the model, tied to the call that asked for it
     sent = llm.seen[1][0]
     assert sent[-1]["role"] == "tool" and sent[-1]["tool_call_id"] == "id_get_stock"
