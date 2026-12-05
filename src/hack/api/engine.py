@@ -99,25 +99,28 @@ class RealEngine:
         """What one node of the trace received and produced, read from Langfuse."""
         from hack.api import views
 
-        found = self._io(run).get(observation_id)
+        found = self._io(run, observation_id)
         if found:
             return views.observation_detail(run, found)
         return views.timeline_detail(run, observation_id)  # LookupError when unknown
 
-    def _io(self, run: Run) -> dict[str, dict]:
-        """Inputs and outputs of the run's observations, kept ten seconds between clicks."""
+    def _io(self, run: Run, observation_id: str) -> dict | None:
+        """Input and output of one observation, kept ten seconds between clicks."""
         from hack.api import views
 
-        at, cached = self._ios.get(run.run_id, (0.0, {}))
+        key = (run.run_id, observation_id)
+        at, cached = self._ios.get(key, (0.0, None))
         if cached and time.monotonic() - at < 10:
             return cached
         try:
-            fresh = {o["id"]: o for o in views.fetch_observations(run.trace_id, io=True)}
+            got = views.fetch_observations(run.trace_id, io=True, observation_id=observation_id)
         except Exception as err:  # noqa: BLE001 - Langfuse being slow must not break the page
             log.warning("trace %s not readable from Langfuse: %s", run.trace_id, err)
             return cached
-        self._ios[run.run_id] = (time.monotonic(), fresh)
-        return fresh
+        found = next((o for o in got if o.get("id") == observation_id), None)
+        if found:
+            self._ios[key] = (time.monotonic(), found)
+        return found
 
     def rerun(self, run_id: str, agent: str, model: str) -> dict:
         raise NotImplementedError(
@@ -130,7 +133,7 @@ class RealEngine:
         self.store, self.ports, self.tracer, self.inline = store, ports, tracer or Tracer(), inline
         self._runs: dict[str, Run] = {}
         self._traces: dict[str, dict] = {}
-        self._ios: dict[str, tuple[float, dict[str, dict]]] = {}
+        self._ios: dict[tuple[str, str], tuple[float, dict]] = {}
         self._lock = threading.RLock()
         self._pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="run")
         self._agents = ThreadPoolExecutor(max_workers=3, thread_name_prefix="agent")

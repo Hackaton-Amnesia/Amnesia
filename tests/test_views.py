@@ -125,3 +125,67 @@ def test_langfuse_observations_become_a_tree_with_agents_and_costs(client):
     assert by_id["g"]["cost_usd"] == pytest.approx((1000 * 0.70 + 100 * 2.10) / 1e6, abs=1e-6)
     assert (by_id["t"]["type"], by_id["t"]["status"]) == ("tool", "error")
     assert by_id["t"]["langfuse_url"].endswith("?observation=t")
+
+
+def test_fetch_observations_follows_every_page(monkeypatch):
+    """Langfuse answers page by page: a run of several hundred observations must come back whole."""
+    from urllib.parse import parse_qs, urlparse
+
+    pages = {
+        None: {"data": [{"id": f"o{i}"} for i in range(1000)], "meta": {"cursor": "c1"}},
+        "c1": {"data": [], "meta": {"cursor": "c2"}},  # an empty page that still has a cursor
+        "c2": {"data": [{"id": "last"}], "meta": {}},
+    }
+    asked: list[dict] = []
+
+    def fake_get(path: str, timeout: float = 6.0) -> dict:
+        query = {k: v[0] for k, v in parse_qs(urlparse(path).query).items()}
+        asked.append(query)
+        return pages[query.get("cursor")]
+
+    monkeypatch.setattr(views, "_langfuse_get", fake_get)
+    found = views.fetch_observations("trace-1")
+
+    assert len(found) == 1001 and found[-1]["id"] == "last"
+    assert [q.get("cursor") for q in asked] == [None, "c1", "c2"]
+    assert all(q["traceId"] == "trace-1" and q["limit"] == "1000" for q in asked)
+    assert "io" not in asked[0]["fields"]
+
+    asked.clear()
+    views.fetch_observations("trace-1", io=True)
+    assert asked[0]["limit"] == "100" and "io" in asked[0]["fields"]
+
+
+def test_fetch_observations_stops_at_the_page_cap(monkeypatch):
+    calls: list[str] = []
+
+    def endless(path: str, timeout: float = 6.0) -> dict:
+        calls.append(path)
+        return {"data": [{"id": str(len(calls))}], "meta": {"cursor": "again"}}
+
+    monkeypatch.setattr(views, "_langfuse_get", endless)
+    assert len(views.fetch_observations("t")) == views.MAX_OBSERVATION_PAGES
+    assert len(calls) == views.MAX_OBSERVATION_PAGES
+
+
+def test_one_observation_is_read_by_id(monkeypatch):
+    """Clicking a node reads that node only, not the inputs and outputs of the whole run."""
+    import json
+    from urllib.parse import parse_qs, urlparse
+
+    asked: list[dict] = []
+
+    def fake_get(path: str, timeout: float = 6.0) -> dict:
+        asked.append({k: v[0] for k, v in parse_qs(urlparse(path).query).items()})
+        return {"data": [{"id": "n1", "input": "{}"}], "meta": {}}
+
+    monkeypatch.setattr(views, "_langfuse_get", fake_get)
+    assert views.fetch_observations("t", io=True, observation_id="n1") == [
+        {"id": "n1", "input": "{}"}
+    ]
+    assert json.loads(asked[0]["filter"]) == [
+        {"type": "string", "column": "id", "operator": "=", "value": "n1"}
+    ]
+    asked.clear()
+    views.fetch_observations("t")
+    assert "filter" not in asked[0]
