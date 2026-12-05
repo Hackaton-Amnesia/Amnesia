@@ -61,7 +61,7 @@ curl -X POST localhost:8000/actions/<action_id>/decision \
   -d '{"decision": "edit", "by": "Maria", "qty": 350}'
 ```
 
-- `approve` : la quantité retenue est `qty_q90`.
+- `approve` : la quantité retenue est la plus grande de `qty_q90` et `qty_median` (un transfert plafonné par le stock du magasin source peut avoir un q90 plus bas que sa médiane).
 - `edit` : `qty` est obligatoire.
 - `reject` : l'action passe à `rejected`.
 - `by` est obligatoire : on sait toujours qui a signé.
