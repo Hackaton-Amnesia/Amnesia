@@ -3,14 +3,7 @@
 // Adapted from the shadcn `dashboard-01` block (app-sidebar + nav-main).
 // Nav: Logistique · Carte · Graphe · Magasins (10 stores grouped by state) · Agents · Orchestrateur.
 
-import {
-  BotIcon,
-  MapIcon,
-  MessagesSquareIcon,
-  NetworkIcon,
-  StoreIcon,
-  WorkflowIcon,
-} from 'lucide-react';
+import { BotIcon, MapIcon, MessagesSquareIcon, NetworkIcon, StoreIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type * as React from 'react';
@@ -88,18 +81,6 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
                   <Link href={hrefWithRun('/carte')}>
                     <MapIcon />
                     <span>Carte des décisions</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  asChild
-                  tooltip="Graphe des décisions"
-                  isActive={pathname.startsWith('/graphe')}
-                >
-                  <Link href={hrefWithRun('/graphe')}>
-                    <WorkflowIcon />
-                    <span>Graphe des décisions</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>

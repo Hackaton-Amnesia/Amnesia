@@ -27,18 +27,18 @@ export type GraphMode = 'network' | 'chain';
 // ---------------------------------------------------------------------------
 
 export const STATUS_HEX: Record<ActionStatus, string> = {
-  pending: '#7c3aed',
-  approved: '#16a34a',
+  pending: '#101013', // l'agent propose à l'encre ; la couleur n'arrive qu'avec la décision humaine
+  approved: '#15803d',
   executed_sandbox: '#15803d',
-  rejected: '#dc2626',
-  superseded: '#94a3b8',
+  rejected: '#c4001d',
+  superseded: '#a1a1aa',
 };
-export const REVISED_HEX = '#4f46e5';
-export const REPLACED_HEX = '#d97706';
-export const NEUTRAL_HEX = '#64748b';
-export const NODE_STATUS_HEX = { need: '#dc2626', surplus: '#0891b2', ok: '#94a3b8' } as const;
-export const REAL_HEX = '#16a34a';
-export const STUB_HEX = '#d97706';
+export const REVISED_HEX = '#3f6f9e';
+export const REPLACED_HEX = '#b45309';
+export const NEUTRAL_HEX = '#8a8a94';
+export const NODE_STATUS_HEX = { need: '#c4001d', surplus: '#3f6f9e', ok: '#cfcfc9' } as const;
+export const REAL_HEX = '#15803d';
+export const STUB_HEX = '#b45309';
 
 export const STATUS_SHORT: Record<ActionStatus, string> = {
   pending: 'en attente',

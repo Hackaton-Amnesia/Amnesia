@@ -59,8 +59,8 @@ export interface RouteMapProps {
 
 const STATUS_FILL = {
   need: '#c4001d',
-  surplus: '#1d4ed8',
-  ok: '#71717a',
+  surplus: '#3f6f9e',
+  ok: '#8a8a94',
 } as const;
 const STATUS_TEXT = {
   need: 'Besoin',
@@ -70,10 +70,10 @@ const STATUS_TEXT = {
 
 /** Circle radius (px) from stock risk: fewer days before stockout and more alerts = bigger. */
 function storeRadius(n: FlowNode | undefined): number {
-  if (!n) return 10;
+  if (!n) return 6;
   const d = n.kpis.days_to_stockout;
   const urgency = d === null ? 0 : Math.max(0, Math.min(1, (21 - d) / 21));
-  return 9 + urgency * 9 + Math.min(n.kpis.n_alerts, 6) * 0.8;
+  return 6 + urgency * 5 + Math.min(n.kpis.n_alerts, 6) * 0.5;
 }
 
 export default function RouteMap(props: RouteMapProps) {
@@ -408,7 +408,7 @@ function StoreMarker({
       {pending && (
         <CircleMarker
           center={pos}
-          radius={radius + 6}
+          radius={radius + 4}
           interactive={false}
           pathOptions={{
             color: ROUTE_COLORS.pending,
@@ -593,14 +593,14 @@ function StateSummaries({
               <button
                 type="button"
                 onClick={() => onStateClick(s)}
-                className="flex cursor-pointer flex-col items-start rounded-lg border-2 bg-white/95 px-3 py-1.5 text-left shadow-md transition-transform hover:scale-105"
-                style={{ borderColor: STATE_COLORS[s].hex }}
+                className="flex cursor-pointer flex-col items-start rounded-md border bg-white px-2.5 py-1.5 text-left shadow-xs hover:bg-muted"
                 title={`Zoomer sur ${STATE_LABELS[s]}`}
               >
-                <span className="text-sm font-bold" style={{ color: STATE_COLORS[s].hex }}>
+                <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                  <span aria-hidden className="size-2" style={{ background: STATE_COLORS[s].hex }} />
                   {STATE_LABELS[s]}
                 </span>
-                <span className="text-xs text-slate-700">
+                <span className="text-xs text-muted-foreground">
                   {mine.length} décision{mine.length > 1 ? 's' : ''}
                   {pending > 0 && <b className="text-[#b93a09]"> · {pending} en attente</b>}
                 </span>
