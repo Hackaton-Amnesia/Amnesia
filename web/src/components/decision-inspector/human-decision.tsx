@@ -33,7 +33,12 @@ export interface HumanDecisionBlockProps {
   onDecided?: () => void;
 }
 
-export function HumanDecisionBlock({ action, run, humanDecision, onDecided }: HumanDecisionBlockProps) {
+export function HumanDecisionBlock({
+  action,
+  run,
+  humanDecision,
+  onDecided,
+}: HumanDecisionBlockProps) {
   const { decide, pendingActionId } = useDecide();
   const [editing, setEditing] = useState(false);
   const [qtyText, setQtyText] = useState(String(action.payload.qty_median));
@@ -62,39 +67,50 @@ export function HumanDecisionBlock({ action, run, humanDecision, onDecided }: Hu
     return (
       <div
         className={cn(
-          'flex flex-col gap-1 rounded-lg border p-4',
+          'flex flex-col gap-0.5 rounded-lg border px-3 py-2',
           rejected ? 'border-unreliable/40 bg-unreliable/5' : 'border-reliable/40 bg-reliable/5',
         )}
       >
         <div className="flex flex-wrap items-baseline gap-x-3">
-          <span className={cn('text-xl font-semibold', rejected ? 'text-unreliable' : 'text-reliable')}>
+          <span
+            className={cn(
+              'text-base font-semibold',
+              rejected ? 'text-unreliable' : 'text-reliable',
+            )}
+          >
             {h.status}
           </span>
           {signed !== null && !rejected && (
-            <span className="num text-2xl font-semibold">{formatQty(signed)} unités</span>
+            <span className="num text-base font-semibold">{formatQty(signed)} unités</span>
           )}
         </div>
-        <span className="text-sm text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           {h.by ? `par ${h.by}` : 'signataire non fourni par l’API'}
           {h.at ? ` · ${dateFmt.format(new Date(h.at))}` : ''}
           {action.decision === 'approve' && signed === p.qty_q90 ? ' · approuvée au q90' : ''}
-          {action.decision === 'edit' || action.qty_final ? ' · quantité modifiée par l’humain' : ''}
+          {action.decision === 'edit' || action.qty_final
+            ? ' · quantité modifiée par l’humain'
+            : ''}
         </span>
-        <span className="font-medium">
-          {rejected ? 'Rien n’a été exécuté.' : 'Exécutée dans le bac à sable : aucun stock réel n’a bougé.'}
+        <span className="text-xs">
+          {rejected
+            ? 'Rien n’a été exécuté.'
+            : 'Exécutée dans le bac à sable : aucun stock réel n’a bougé.'}
         </span>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2">
       {blocker && (
-        <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">Décision indisponible : {blocker}</p>
+        <p className="rounded-md bg-muted px-3 py-1.5 text-xs text-muted-foreground">
+          Décision indisponible : {blocker}
+        </p>
       )}
       {editing && !blocker ? (
         <form onSubmit={submitEdit} className="flex flex-col gap-2">
-          <Label htmlFor="inspector-qty" className="text-base">
+          <Label htmlFor="inspector-qty" className="text-sm">
             Quantité validée (unités)
           </Label>
           <div className="flex flex-wrap gap-2">
@@ -108,26 +124,33 @@ export function HumanDecisionBlock({ action, run, humanDecision, onDecided }: Hu
               value={qtyText}
               onChange={(e) => setQtyText(e.target.value)}
               aria-invalid={!qtyValid}
-              className="num h-11 w-36 text-xl"
+              className="num h-9 w-28 text-base"
             />
-            <Button type="submit" size="lg" className="h-11 text-base" disabled={!qtyValid || disabled}>
+            <Button type="submit" className="h-9" disabled={!qtyValid || disabled}>
               {busy ? <Loader2Icon className="animate-spin" /> : <CheckIcon />}
               Valider {qtyValid ? formatQty(qty) : ''}
             </Button>
-            <Button type="button" variant="ghost" size="lg" className="h-11" onClick={() => setEditing(false)}>
+            <Button type="button" variant="ghost" className="h-9" onClick={() => setEditing(false)}>
               Annuler
             </Button>
           </div>
-          {!qtyValid && <p className="text-sm text-destructive">Entrez un nombre entier supérieur à 0.</p>}
-          <p className="num text-sm text-muted-foreground">
-            Proposition de l’agent : {formatQty(p.qty_median)} (médiane) · {formatQty(p.qty_q90)} (q90).
+          {!qtyValid && (
+            <p className="text-xs text-destructive">Entrez un nombre entier supérieur à 0.</p>
+          )}
+          <p className="num text-xs text-muted-foreground">
+            Proposition de l’agent : {formatQty(p.qty_median)} (médiane) · {formatQty(p.qty_q90)}{' '}
+            (q90).
           </p>
         </form>
       ) : (
-        <div className="grid grid-cols-3 gap-2">
+        <div
+          className="grid grid-cols-3 gap-2"
+          title={`L’agent ne fait que proposer. Une action approuvée est exécutée dans un bac à sable.${
+            IS_MOCK ? '' : ' Sur l’API réelle, « Approuver » signe la quantité q90.'
+          }`}
+        >
           <Button
-            size="lg"
-            className="h-12 text-base"
+            className="h-9"
             disabled={disabled}
             onClick={() => decide(action, 'approve', undefined, { onSuccess: onDecided })}
           >
@@ -135,9 +158,8 @@ export function HumanDecisionBlock({ action, run, humanDecision, onDecided }: Hu
             Approuver
           </Button>
           <Button
-            size="lg"
             variant="outline"
-            className="h-12 text-base"
+            className="h-9"
             disabled={disabled}
             onClick={() => setEditing(true)}
           >
@@ -145,9 +167,8 @@ export function HumanDecisionBlock({ action, run, humanDecision, onDecided }: Hu
             Modifier
           </Button>
           <Button
-            size="lg"
             variant="destructive"
-            className="h-12 text-base"
+            className="h-9"
             disabled={disabled}
             onClick={() => decide(action, 'reject', undefined, { onSuccess: onDecided })}
           >
@@ -156,10 +177,6 @@ export function HumanDecisionBlock({ action, run, humanDecision, onDecided }: Hu
           </Button>
         </div>
       )}
-      <p className="text-sm text-muted-foreground">
-        L’agent ne fait que proposer. Une action approuvée est exécutée dans un bac à sable.
-        {!IS_MOCK && ' Sur l’API réelle, « Approuver » signe la quantité q90.'}
-      </p>
     </div>
   );
 }

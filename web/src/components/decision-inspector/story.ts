@@ -3,6 +3,7 @@
 
 import { formatDuration } from '@/components/agents/format';
 import { computeBacktestMetrics } from '@/components/charts/backtest-metrics';
+import { shortItemName, shortStore } from '@/components/decisions/decision-card';
 import { decidedQty } from '@/components/decisions/decision-utils';
 import { formatQty } from '@/components/shared/qty-range';
 import {
@@ -96,6 +97,66 @@ export function buildHeadline(a: Action): string {
   if (kind === 'delist_item')
     return `Retirer ${itemLabel(p.item_id)} du rayon de ${targetStore(a) ? L(targetStore(a)) : '—'}`;
   return `Action « ${kind} » sur ${itemLabel(p.item_id)}${targetStore(a) ? ` (${L(targetStore(a))})` : ''}`;
+}
+
+/** « Transférer 60 Boussole · Bakersfield → Sacramento » : one short line, full labels in buildHeadline. */
+export function buildShortHeadline(a: Action): string {
+  const p = a.payload;
+  const qty = q(decidedQty(a) ?? p.qty_median);
+  const name = shortItemName(p.item_id);
+  if (a.kind === 'transfer')
+    return `Transférer ${qty} ${name} · ${shortStore(a.payload.from_store)} → ${shortStore(a.payload.to_store)}`;
+  if (a.kind === 'order') return `Commander ${qty} ${name} · ${shortStore(a.payload.store_id)}`;
+  const kind = rawKind(a);
+  const t = targetStore(a);
+  if (kind === 'delist_item') return `Retirer ${name}${t ? ` · ${shortStore(t)}` : ''}`;
+  return `Action « ${kind} » · ${name}${t ? ` · ${shortStore(t)}` : ''}`;
+}
+
+export interface KeyFacts {
+  /** At most 3 numbers with short labels. */
+  facts: StoryFact[];
+  /** Days before stockout at the receiving store, null if unknown. */
+  stockoutDays: number | null;
+  /** « MASE 0,97 · couverture 78 % », null if no metric is served. */
+  metrics: string | null;
+}
+
+/** The few numbers shown above the fold of the inspector. */
+export function buildKeyFacts(inp: StoryInputs): KeyFacts {
+  const a = inp.action;
+  const target = targetStore(a);
+  const source = sourceStore(a);
+  const row = inp.items[target]?.item;
+  const days = daysToStockout(inp, target);
+  const facts: StoryFact[] = [];
+  if (stockKnown(row)) {
+    facts.push(
+      { label: `Stock ${shortStore(target)}`, value: q(row.on_hand), tone: 'bad' },
+      { label: 'Besoin 28 j', value: `${q(row.demand_median)} (q90 ${q(row.demand_q90)})` },
+    );
+  }
+  if (source) {
+    const s = surplusOf(inp.items[source]?.item);
+    if (s !== null)
+      facts.push({
+        label: `Excédent ${shortStore(source)}`,
+        value: q(s),
+        tone: s > 0 ? 'good' : 'bad',
+      });
+  } else if (days !== null) {
+    facts.push({ label: 'Délai avant rupture', value: `${days} j`, tone: 'bad' });
+  }
+  const m = inp.forecast.data ? computeBacktestMetrics(inp.forecast.data) : null;
+  const bt = inp.run?.backtest ?? null;
+  const mase = m?.mase ?? bt?.mase ?? null;
+  const metrics = [
+    mase != null && `MASE ${dec2.format(mase)}`,
+    bt && `couverture ${pct0.format(bt.coverage_80).replace(/\u00a0|\u202f/g, ' ')}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return { facts: facts.slice(0, 3), stockoutDays: days, metrics: metrics || null };
 }
 
 // ---------------------------------------------------------------------------
@@ -521,7 +582,7 @@ export function buildAlternatives(inp: StoryInputs, storesOfState: string[]): Al
             ? `Stock ${NOT_SERVED}.`
             : lookup?.error
               ? `Données du rayon : ${NOT_SERVED}.`
-              : `Aucun signal sur ${itemLabel(p.item_id)} dans ce magasin (ni besoin ni excédent).`;
+              : `Aucun signal sur ${shortItemName(p.item_id)} dans ce magasin (ni besoin ni excédent).`;
         else if (surplus <= 0) reason = `Pas d’excédent (${q(surplus)}).`;
         else if (chosen !== null && surplus < chosen)
           reason = `Excédent plus faible : ${q(surplus)} contre ${q(chosen)} à ${storeName(a.payload.from_store)}.`;

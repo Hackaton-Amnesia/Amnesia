@@ -6,20 +6,17 @@
 
 import {
   ActivityIcon,
-  ChevronDownIcon,
   BellRingIcon,
   BotIcon,
   CircleCheckIcon,
   CircleHelpIcon,
   CircleXIcon,
   ExternalLinkIcon,
-  FactoryIcon,
   HelpCircleIcon,
   Loader2Icon,
   SendIcon,
   SparklesIcon,
   TriangleAlertIcon,
-  TruckIcon,
   UserCheckIcon,
   WrenchIcon,
   XIcon,
@@ -29,27 +26,26 @@ import type { ReactNode } from 'react';
 
 import { formatDuration, formatTokens } from '@/components/agents/format';
 import { FanChart } from '@/components/charts/fan-chart';
-import { CompactDecisionRow } from '@/components/decisions/decision-card';
-import { ACTION_KIND_LABELS } from '@/components/decisions/decision-utils';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { ActionStatusBadge, ReliabilityBadge, StateBadge } from '@/components/shared/badges';
+import { ActionStatusBadge, ReliabilityBadge } from '@/components/shared/badges';
 import { EmptyState, ErrorState, LoadingState } from '@/components/shared/states';
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useForecast } from '@/hooks/queries';
-import { IS_MOCK } from '@/lib/api';
-import { STATES, stateOfStore } from '@/lib/constants';
 import type { Action, Run } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 import { AgentBadge } from './agent-badge';
 import { HumanDecisionBlock } from './human-decision';
 import { SteerBox, SupersededNote } from '@/components/steering';
-import { rawKind, targetStore } from './story';
 import type { Alternative, DecisionStory, PolicyCheck, StoryStep, StoryStepKind } from './types';
 import { useDecisionStoryState } from './use-decision-story';
-import { withItemNames } from '@/lib/item-names';
 
 const AGENTS_STUB_NOTE =
   'Raisonnement de démonstration : les agents réels ne sont pas encore branchés';
@@ -123,7 +119,7 @@ function InspectorContent({ actionId, variant }: { actionId: string; variant: 's
     );
   }
   return (
-    <div className="flex flex-col gap-4 p-6 pr-14">
+    <div className="flex flex-col gap-4 p-5 pr-14">
       {a11y('Inspecteur de décision', 'Chargement de la décision.')}
       <h2 className="text-xl font-semibold">Inspecteur de décision</h2>
       {isLoading ? (
@@ -143,13 +139,41 @@ function InspectorContent({ actionId, variant }: { actionId: string; variant: 's
 }
 
 // ---------------------------------------------------------------------------
-// Body
+// Body: header, key facts, decision, steering always visible; everything else under « Détails ».
 // ---------------------------------------------------------------------------
+
+const AGENT_KINDS: StoryStepKind[] = ['generation', 'tool', 'proposal'];
+const kTokens = new Intl.NumberFormat('fr-FR', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
+function plural(n: number, word: string): string {
+  return `${n} ${word}${n > 1 ? 's' : ''}`;
+}
+
+function checksSummary(checks: PolicyCheck[]): ReactNode {
+  const pass = checks.filter((c) => c.status === 'pass').length;
+  const fails = checks.filter((c) => c.status === 'fail');
+  const warns = checks.filter((c) => c.status === 'warn').length;
+  const unknown = checks.filter((c) => c.status === 'unknown').length;
+  return (
+    <>
+      <span className="text-reliable">
+        {pass}/{checks.length} ✓
+      </span>
+      {fails.length > 0 && (
+        <span className="text-unreliable">✗ {fails.map((c) => c.label).join(', ')}</span>
+      )}
+      {warns > 0 && <span className="text-watch">⚠ {warns} à surveiller</span>}
+      {unknown > 0 && <span>{plural(unknown, 'inconnue')}</span>}
+    </>
+  );
+}
 
 function InspectorBody({
   story,
   run,
-  variant = 'sheet',
 }: {
   story: DecisionStory;
   run: Run;
@@ -157,159 +181,207 @@ function InspectorBody({
 }) {
   const { action } = story;
   const p = action.payload;
-  const state = stateOfStore(targetStore(action));
   const agentsStub = run.stages?.agents === 'stub';
   const forecastStub = run.stages?.forecast === 'stub';
-  const KindIcon =
-    action.kind === 'transfer' ? TruckIcon : action.kind === 'order' ? FactoryIcon : WrenchIcon;
-  const kindLabel = ACTION_KIND_LABELS[action.kind] ?? `Action « ${rawKind(action)} »`;
+  const days = story.stockoutDays;
+
+  const step = (kind: StoryStepKind) => story.steps.find((s) => s.kind === kind);
+  const signal = step('signal');
+  const forecast = step('forecast');
+  const backtest = step('backtest');
+  const agentSteps = story.steps.filter((s) => AGENT_KINDS.includes(s.kind));
+  const latency = agentSteps
+    .filter((s) => s.kind !== 'proposal')
+    .reduce((t, s) => t + (s.latencyMs ?? 0), 0);
+  const tokens = agentSteps.reduce((t, s) => t + (s.tokensIn ?? 0) + (s.tokensOut ?? 0), 0);
+  const reasoningSummary = [
+    plural(agentSteps.length, 'étape'),
+    latency > 0 && formatDuration(latency),
+    tokens > 0 && `${kTokens.format(tokens / 1000)} k jetons`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const forecastFacts = [...(forecast?.facts ?? []), ...(backtest?.facts ?? [])];
+  const alts = story.alternatives.length;
 
   return (
-    <div className="flex flex-col gap-6 p-6 text-base leading-relaxed">
-      {/* 1. Headline (panel: one short line, details in a collapsible) */}
-      {variant === 'panel' ? (
-        <Collapsible asChild>
-          <header className="flex flex-col gap-2 pr-10">
-            <div className="flex items-center gap-1">
-              <CompactDecisionRow action={action} className="text-base" />
-              <CollapsibleTrigger
-                className="group shrink-0 cursor-pointer rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                aria-label="Voir le détail"
-              >
-                <ChevronDownIcon className="size-4 transition-transform group-data-[state=open]:rotate-180" />
-              </CollapsibleTrigger>
-            </div>
-            <CollapsibleContent className="flex flex-col gap-3">
-              <p className="num text-sm leading-snug font-medium">{story.headline}</p>
-              <div className="flex flex-wrap items-center gap-2">
-                <AgentBadge agent={story.agent} />
-                <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-                  <KindIcon className="size-4" />
-                  {kindLabel}
-                </span>
-                {STATES.includes(state) && <StateBadge state={state} full />}
-                <ReliabilityBadge reliability={p.reliability} />
-              </div>
-            </CollapsibleContent>
-            {run.error && <StubNote tone="error">{run.error}</StubNote>}
-          </header>
-        </Collapsible>
-      ) : (
-        <header className="flex flex-col gap-3 pr-10">
-          <div className="flex flex-wrap items-center gap-2">
-            <AgentBadge agent={story.agent} size="md" />
-            <span className="inline-flex items-center gap-1.5 text-base font-medium text-muted-foreground">
-              <KindIcon className="size-5" />
-              {kindLabel}
-            </span>
-            {STATES.includes(state) && <StateBadge state={state} full />}
-          </div>
-          <h2 className="num text-2xl leading-tight font-semibold text-balance md:text-3xl">
-            {story.headline}
-          </h2>
-          <div className="flex flex-wrap items-center gap-2">
-            <ReliabilityBadge reliability={p.reliability} className="h-7 px-3 text-sm" />
-            <ActionStatusBadge status={action.status} className="h-7 px-3 text-sm" />
-            {IS_MOCK && (
-              <span className="rounded-full border border-dashed px-2.5 py-0.5 text-sm text-muted-foreground">
-                Données factices
-              </span>
-            )}
-          </div>
-          {run.error && <StubNote tone="error">{run.error}</StubNote>}
-        </header>
-      )}
-
-      {/* 2. Pourquoi */}
-      <Section title="Pourquoi" subtitle="La chaîne de preuves, du signal à la proposition">
-        {agentsStub && <StubNote>{AGENTS_STUB_NOTE}</StubNote>}
-        {forecastStub && <StubNote>{FORECAST_STUB_NOTE}</StubNote>}
-        <ol className="flex flex-col">
-          {story.steps.map((s, i) => (
-            <StepRow
-              key={s.id}
-              step={s}
-              last={i === story.steps.length - 1}
-              runId={run.run_id}
-              agentsStub={agentsStub}
-            />
-          ))}
-        </ol>
-      </Section>
-
-      {/* 3. Règles vérifiées */}
-      <Section title="Règles vérifiées" subtitle="Calculées dans le code, pas par le modèle">
-        <ChecksList checks={story.checks} />
-      </Section>
-
-      {/* 4. Alternatives écartées */}
-      <Section title="Alternatives écartées">
-        <AlternativesList alternatives={story.alternatives} action={action} />
-      </Section>
-
-      {/* 4 bis. Parler à l'agent (pilotage en texte libre) */}
-      <Section
-        title="Parler à l'agent"
-        subtitle="Écrivez une consigne : l'agent répond et révise sa proposition si besoin"
-      >
+    <div className="flex flex-col gap-4 p-5 text-sm leading-relaxed">
+      {/* 1. Header: one short line + quiet meta chips; full labels and ids on hover */}
+      <header className="flex flex-col gap-1.5 pr-10">
+        <h2
+          className="num text-lg leading-snug font-semibold text-balance"
+          title={`${story.headline}\naction ${action.action_id}`}
+        >
+          {story.shortHeadline}
+        </h2>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+          <ReliabilityBadge reliability={p.reliability} variant="quiet" className="text-xs" />
+          <ActionStatusBadge status={action.status} variant="quiet" className="text-xs" />
+          <AgentBadge agent={story.agent} />
+        </div>
+        {run.error && <StubNote tone="error">{run.error}</StubNote>}
         <SupersededNote action={action} />
-        <SteerBox actionId={action.action_id} />
-      </Section>
+      </header>
 
-      {/* 5. Décision humaine */}
-      <Section title="Décision humaine">
-        <HumanDecisionBlock
-          key={action.status}
-          action={action}
-          run={run}
-          humanDecision={story.humanDecision}
-        />
-      </Section>
-
-      {/* 6. Footer */}
-      <footer className="flex flex-col gap-2 border-t pt-4 text-sm text-muted-foreground">
-        {run.langfuse_trace_url ? (
-          <a
-            href={run.langfuse_trace_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex w-fit items-center gap-1.5 text-base font-medium text-primary underline-offset-4 hover:underline"
-          >
-            <ExternalLinkIcon className="size-4" />
-            Voir la trace Langfuse
-          </a>
-        ) : (
-          <span>Trace Langfuse : non fournie par l’API.</span>
-        )}
-        <div className="num flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs">
-          <span title="forecast_id">prévision : {p.forecast_id || '—'}</span>
-          <span title="action_id">action : {action.action_id}</span>
-          {action.stage && (
-            <span title="stage">étape : {action.stage === 'state' ? 'État' : 'superviseur'}</span>
+      {/* 2. Key facts */}
+      {(story.keyFacts.length > 0 || days !== null) && (
+        <div className="flex flex-col gap-2">
+          {story.keyFacts.length > 0 && (
+            <dl className="grid grid-cols-3 gap-3">
+              {story.keyFacts.map((f) => (
+                <div key={f.label} className="flex min-w-0 flex-col">
+                  <dt className="truncate text-xs text-muted-foreground" title={f.label}>
+                    {f.label}
+                  </dt>
+                  <dd
+                    className={cn(
+                      'num text-lg leading-tight font-semibold',
+                      f.tone && TONE[f.tone],
+                    )}
+                  >
+                    {f.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {days !== null && action.kind === 'transfer' && (
+            <p className="inline-flex items-center gap-1.5 font-medium text-unreliable">
+              <BellRingIcon className="size-4" aria-hidden />
+              Rupture dans {plural(days, 'jour')}
+            </p>
           )}
         </div>
-      </footer>
+      )}
+
+      {/* 3. Human decision */}
+      <HumanDecisionBlock
+        key={action.status}
+        action={action}
+        run={run}
+        humanDecision={story.humanDecision}
+      />
+
+      {/* 4. Talk to the agent */}
+      <section className="flex flex-col gap-1.5" aria-label="Parler à l’agent">
+        <h3 className="text-xs font-medium text-muted-foreground">Parler à l’agent</h3>
+        <SteerBox actionId={action.action_id} />
+      </section>
+
+      {/* 5. Details, collapsed */}
+      <Accordion type="multiple" className="border-t">
+        <DetailItem
+          value="forecast"
+          title="Prévision et backtest"
+          summary={story.metrics ?? backtest?.title}
+        >
+          {forecastStub && <StubNote>{FORECAST_STUB_NOTE}</StubNote>}
+          <MiniForecast
+            runId={run.run_id}
+            seriesId={forecast?.seriesId}
+            status={forecast?.status ?? 'missing'}
+          />
+          {forecastFacts.length > 0 && (
+            <div className="flex flex-wrap gap-x-5 gap-y-1">
+              {forecastFacts.map((f) => (
+                <div key={f.label} className="flex flex-col">
+                  <span className={cn('num text-base font-semibold', f.tone && TONE[f.tone])}>
+                    {f.value}
+                  </span>
+                  <span className="text-xs text-muted-foreground">{f.label}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {backtest && <p className="font-medium">{backtest.title}</p>}
+          {[forecast?.detail, backtest?.detail, signal?.detail].filter(Boolean).map((d) => (
+            <p key={d} className="text-xs text-muted-foreground">
+              {d}
+            </p>
+          ))}
+        </DetailItem>
+
+        <DetailItem value="reasoning" title="Raisonnement de l’agent" summary={reasoningSummary}>
+          {agentsStub && <StubNote>{AGENTS_STUB_NOTE}</StubNote>}
+          <ol className="flex flex-col">
+            {agentSteps.map((s, i) => (
+              <StepRow
+                key={s.id}
+                step={s}
+                last={i === agentSteps.length - 1}
+                agentsStub={agentsStub}
+              />
+            ))}
+          </ol>
+        </DetailItem>
+
+        <DetailItem value="checks" title="Règles vérifiées" summary={checksSummary(story.checks)}>
+          <p className="text-xs text-muted-foreground">
+            Calculées dans le code, pas par le modèle.
+          </p>
+          <ChecksList checks={story.checks} />
+        </DetailItem>
+
+        <DetailItem
+          value="alternatives"
+          title="Alternatives"
+          summary={alts ? `${alts} écartée${alts > 1 ? 's' : ''}` : 'aucune'}
+        >
+          <AlternativesList alternatives={story.alternatives} action={action} />
+        </DetailItem>
+
+        <DetailItem value="trace" title="Trace et identifiants">
+          {run.langfuse_trace_url ? (
+            <a
+              href={run.langfuse_trace_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex w-fit items-center gap-1.5 font-medium text-primary"
+            >
+              <ExternalLinkIcon className="size-4" />
+              Voir la trace Langfuse
+            </a>
+          ) : (
+            <p className="text-muted-foreground">Trace Langfuse : non fournie par l’API.</p>
+          )}
+          <div className="num flex flex-col gap-0.5 font-mono text-xs text-muted-foreground">
+            <span title="forecast_id">prévision : {p.forecast_id || '—'}</span>
+            <span title="action_id">action : {action.action_id}</span>
+            {action.stage && (
+              <span title="stage">étape : {action.stage === 'state' ? 'État' : 'superviseur'}</span>
+            )}
+          </div>
+        </DetailItem>
+      </Accordion>
     </div>
   );
 }
 
-function Section({
+function DetailItem({
+  value,
   title,
-  subtitle,
+  summary,
   children,
 }: {
+  value: string;
   title: string;
-  subtitle?: string;
+  summary?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <section className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h3 className="text-xl font-semibold">{title}</h3>
-        {subtitle && <span className="text-sm text-muted-foreground">{subtitle}</span>}
-      </div>
-      {children}
-    </section>
+    <AccordionItem value={value}>
+      <AccordionTrigger className="items-center py-2 hover:no-underline">
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+          <span className="font-medium">{title}</span>
+          {summary && (
+            <span className="num flex flex-wrap gap-x-2 text-xs font-normal text-muted-foreground">
+              {summary}
+            </span>
+          )}
+        </span>
+      </AccordionTrigger>
+      <AccordionContent className="flex flex-col gap-2 pb-3">{children}</AccordionContent>
+    </AccordionItem>
   );
 }
 
@@ -361,12 +433,10 @@ const TONE: Record<string, string> = {
 function StepRow({
   step,
   last,
-  runId,
   agentsStub,
 }: {
   step: StoryStep;
   last: boolean;
-  runId: string;
   agentsStub: boolean;
 }) {
   const Icon = step.status === 'loading' ? Loader2Icon : (STEP_ICONS[step.kind] ?? BotIcon);
@@ -379,31 +449,30 @@ function StepRow({
   ].filter(Boolean);
 
   return (
-    <li className="relative flex gap-3 pb-4 last:pb-0">
-      {!last && <span aria-hidden className="absolute top-9 bottom-0 left-[17px] w-px bg-border" />}
+    <li className="relative flex gap-2.5 pb-3 last:pb-0">
+      {!last && <span aria-hidden className="absolute top-7 bottom-0 left-[13px] w-px bg-border" />}
       <span
         className={cn(
-          'relative z-[1] flex size-9 shrink-0 items-center justify-center rounded-full border',
+          'relative z-[1] flex size-7 shrink-0 items-center justify-center rounded-full border',
           STATUS_DOT[step.status],
         )}
       >
-        <Icon className={cn('size-4', step.status === 'loading' && 'animate-spin')} />
+        <Icon className={cn('size-3.5', step.status === 'loading' && 'animate-spin')} />
       </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-1 pt-1">
+      <div className="flex min-w-0 flex-1 flex-col gap-1 pt-0.5">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span
             className={cn(
               'font-medium',
-              step.kind === 'tool' && 'font-mono text-[15px]',
+              step.kind === 'tool' && 'font-mono text-[13px]',
               step.kind === 'proposal' && 'font-semibold',
-              (step.kind === 'signal' || step.kind === 'proposal') && 'text-lg',
             )}
           >
             {step.title}
           </span>
           {step.kind === 'proposal' && step.agent && <AgentBadge agent={step.agent} />}
           {meta.length > 0 && (
-            <span className="num text-sm text-muted-foreground">{meta.join(' · ')}</span>
+            <span className="num text-xs text-muted-foreground">{meta.join(' · ')}</span>
           )}
           {step.url && (
             <a
@@ -422,29 +491,12 @@ function StepRow({
             </span>
           )}
         </div>
-        {step.facts && step.facts.length > 0 && (
-          <div className="flex flex-wrap gap-x-6 gap-y-1">
-            {step.facts.map((f) => (
-              <div key={f.label} className="flex flex-col">
-                <span
-                  className={cn('num text-2xl leading-tight font-semibold', f.tone && TONE[f.tone])}
-                >
-                  {f.value}
-                </span>
-                <span className="text-xs text-muted-foreground">{f.label}</span>
-              </div>
-            ))}
-          </div>
-        )}
-        {step.kind === 'forecast' && (
-          <MiniForecast runId={runId} seriesId={step.seriesId} status={step.status} />
-        )}
         {step.detail && (
           <p
             className={cn(
-              'text-sm text-muted-foreground',
+              'text-xs text-muted-foreground',
               step.kind === 'proposal' &&
-                'border-l-2 border-primary/50 pl-3 text-base text-foreground',
+                'border-l-2 border-primary/50 pl-3 text-sm text-foreground',
             )}
           >
             {step.detail}
@@ -488,23 +540,17 @@ const CHECK_ICON = {
 } as const;
 
 function ChecksList({ checks }: { checks: PolicyCheck[] }) {
-  const failed = checks.filter((c) => c.status === 'fail').length;
   return (
     <div className="flex flex-col gap-2">
-      <p className={cn('text-sm font-medium', failed ? 'text-unreliable' : 'text-reliable')}>
-        {failed
-          ? `${failed} règle${failed > 1 ? 's' : ''} non respectée${failed > 1 ? 's' : ''}`
-          : `${checks.filter((c) => c.status === 'pass').length} / ${checks.length} règles respectées`}
-      </p>
       <ul className="grid gap-1.5">
         {checks.map((c) => {
           const { Icon, cls, mark } = CHECK_ICON[c.status];
           return (
             <li key={c.id} className="flex items-start gap-2.5">
-              <Icon className={cn('mt-1 size-5 shrink-0', cls)} aria-label={mark} />
+              <Icon className={cn('mt-0.5 size-4 shrink-0', cls)} aria-label={mark} />
               <div className="min-w-0">
                 <span className="font-medium">{c.label}</span>
-                <span className="text-sm text-muted-foreground"> — {c.detail}</span>
+                <span className="text-xs text-muted-foreground"> — {c.detail}</span>
               </div>
             </li>
           );
@@ -534,10 +580,11 @@ function AlternativesList({
     <ul className="grid gap-1.5">
       {alternatives.map((alt) => (
         <li key={alt.id} className="flex items-start gap-2.5">
-          <XIcon className="mt-1 size-5 shrink-0 text-muted-foreground" />
+          <XIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
           <div className="min-w-0">
             <span className="num font-medium">{alt.label}</span>
-            <span className="text-sm text-muted-foreground"> — {withItemNames(alt.reason)}</span>
+            {/* reason is built in story.ts with short names: never re-run withItemNames on it */}
+            <span className="text-xs text-muted-foreground"> — {alt.reason}</span>
           </div>
         </li>
       ))}

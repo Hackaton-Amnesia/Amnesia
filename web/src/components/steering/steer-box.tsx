@@ -1,6 +1,6 @@
 'use client';
 
-import { BanIcon, CornerDownLeftIcon, LightbulbIcon, SendIcon, UserIcon } from 'lucide-react';
+import { BanIcon, SendIcon, UserIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { toast } from 'sonner';
 
@@ -16,7 +16,11 @@ import type { Action, AgentMessage } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 import { RevisionCard } from './revision-card';
-import { formatDateTime, SEND_PLACEHOLDER, steeringSuggestions } from './steering-utils';
+import { formatDateTime, steeringSuggestions } from './steering-utils';
+
+const PLACEHOLDER = 'Une consigne ou une question pour l’agent…';
+const INPUT_HINT =
+  'Entrée pour envoyer, Maj + Entrée pour aller à la ligne. Une consigne remplace la proposition par une révision, toujours soumise à votre validation.';
 import { withItemNames } from '@/lib/item-names';
 
 export interface SteerBoxProps {
@@ -46,7 +50,13 @@ export function SteerBox({ actionId, onRevised, by = DEFAULT_DECIDER, className 
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const messages = thread.data ?? [];
+  // The agent's opening message restates the proposal (already in the inspector header): skip
+  // the leading agent messages until the human first speaks.
+  const allMessages = thread.data ?? [];
+  const firstHuman = allMessages.findIndex((m) => m.role === 'human');
+  const messages = allMessages.filter(
+    (m, i) => m.role === 'human' || !!m.revised_action_id || (firstHuman >= 0 && i > firstHuman),
+  );
   const notAvailable = isNotAvailableError(thread.error) || isNotAvailableError(send.error);
 
   const findAction = (id: string | undefined) =>
@@ -108,60 +118,50 @@ export function SteerBox({ actionId, onRevised, by = DEFAULT_DECIDER, className 
   }
 
   const agent =
-    action?.payload.proposed_by ?? messages.find((m) => m.role === 'agent')?.agent ?? '';
+    action?.payload.proposed_by ?? allMessages.find((m) => m.role === 'agent')?.agent ?? '';
   const supersededBy = action?.status === 'superseded' ? action.superseded_by : null;
 
   return (
     <section
-      className={cn('flex flex-col gap-3', className)}
+      className={cn('flex flex-col gap-2', className)}
       aria-label="Conversation avec l’agent"
     >
-      <header className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="font-medium">Piloter l’agent</span>
-        {agent && <AgentBadge agent={agent} />}
-        <span className="text-xs text-muted-foreground">
-          posez une question ou donnez une consigne : l’agent répond et révise sa proposition
-        </span>
-      </header>
-
-      <div
-        ref={scrollRef}
-        className="flex max-h-[28rem] min-h-32 flex-col gap-3 overflow-y-auto rounded-lg border bg-muted/30 p-3"
-        aria-live="polite"
-      >
-        {thread.isLoading ? (
-          <>
-            <Skeleton className="h-14 w-3/4" />
-            <Skeleton className="ml-auto h-10 w-1/2" />
-          </>
-        ) : thread.error && !notAvailable ? (
-          <p className="text-sm text-unreliable">
-            Impossible de charger la conversation :{' '}
-            {thread.error instanceof Error ? thread.error.message : ''}
-          </p>
-        ) : notAvailable ? (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <BanIcon className="size-4" aria-hidden />
-            {STEERING_UNAVAILABLE_MESSAGE}.
-          </p>
-        ) : (
-          messages.map((m) => (
-            <MessageBubble
-              key={m.id}
-              message={m}
-              before={findAction(m.action_id)}
-              after={findAction(m.revised_action_id)}
-              onOpen={onRevised}
-            />
-          ))
-        )}
-        {inFlight && (
-          <>
-            <HumanBubble text={inFlight} by={by} />
-            <TypingBubble agent={agent} />
-          </>
-        )}
-      </div>
+      {(thread.isLoading ? false : messages.length > 0 || !!inFlight || !!thread.error) && (
+        <div
+          ref={scrollRef}
+          className="flex max-h-[24rem] flex-col gap-3 overflow-y-auto rounded-lg border bg-muted/30 p-3"
+          aria-live="polite"
+        >
+          {thread.error && !notAvailable ? (
+            <p className="text-sm text-unreliable">
+              Impossible de charger la conversation :{' '}
+              {thread.error instanceof Error ? thread.error.message : ''}
+            </p>
+          ) : notAvailable ? (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <BanIcon className="size-4" aria-hidden />
+              {STEERING_UNAVAILABLE_MESSAGE}.
+            </p>
+          ) : (
+            messages.map((m) => (
+              <MessageBubble
+                key={m.id}
+                message={m}
+                before={findAction(m.action_id)}
+                after={findAction(m.revised_action_id)}
+                onOpen={onRevised}
+              />
+            ))
+          )}
+          {inFlight && (
+            <>
+              <HumanBubble text={inFlight} by={by} />
+              <TypingBubble agent={agent} />
+            </>
+          )}
+        </div>
+      )}
+      {thread.isLoading && <Skeleton className="h-8 w-full" />}
 
       {supersededBy && onRevised && (
         <Button
@@ -172,23 +172,6 @@ export function SteerBox({ actionId, onRevised, by = DEFAULT_DECIDER, className 
         >
           Continuer sur la nouvelle proposition ({supersededBy})
         </Button>
-      )}
-
-      {action && !blocker && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <LightbulbIcon className="size-3.5 text-muted-foreground" aria-hidden />
-          {steeringSuggestions(action).map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => suggest(s)}
-              disabled={send.isPending}
-              className="rounded-full border bg-background px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground disabled:opacity-50"
-            >
-              {s}
-            </button>
-          ))}
-        </div>
       )}
 
       <form
@@ -205,26 +188,40 @@ export function SteerBox({ actionId, onRevised, by = DEFAULT_DECIDER, className 
             onChange={(e) => setText(e.target.value)}
             onKeyDown={onKeyDown}
             disabled={blocker !== null}
-            rows={2}
-            placeholder={SEND_PLACEHOLDER}
+            rows={1}
+            placeholder={PLACEHOLDER}
+            title={INPUT_HINT}
             aria-label="Message à l’agent"
-            className="min-h-16 w-full resize-y rounded-lg border border-input bg-background px-2.5 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+            className="field-sizing-content max-h-40 min-h-9 w-full resize-none rounded-lg border border-input bg-background px-2.5 py-1.5 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
           />
-          <Button type="submit" disabled={disabled || !text.trim()} aria-label="Envoyer à l’agent">
+          <Button
+            type="submit"
+            size="icon"
+            disabled={disabled || !text.trim()}
+            aria-label="Envoyer à l’agent"
+            title="Envoyer à l’agent"
+          >
             <SendIcon />
-            Envoyer
           </Button>
         </div>
-        {blocker ? (
-          <p className="text-xs text-muted-foreground">{blocker}</p>
-        ) : (
-          <p className="flex items-center gap-1 text-xs text-muted-foreground">
-            <CornerDownLeftIcon className="size-3" aria-hidden />
-            Entrée pour envoyer, Maj + Entrée pour aller à la ligne. Une consigne remplace la
-            proposition par une révision, toujours soumise à votre validation.
-          </p>
-        )}
+        {blocker && <p className="text-xs text-muted-foreground">{blocker}</p>}
       </form>
+
+      {action && !blocker && (
+        <div className="flex flex-wrap items-center gap-1">
+          {steeringSuggestions(action).map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => suggest(s)}
+              disabled={send.isPending}
+              className="rounded-full border bg-background px-2 py-px text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground disabled:opacity-50"
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
