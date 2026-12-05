@@ -1,13 +1,21 @@
 import { Fragment, type ReactNode } from 'react';
 
-// Rendu Markdown minimal et sûr pour les réponses de l'orchestrateur : **gras**, retours à la
-// ligne, listes « - » / « * ». Tout le reste reste du texte brut (pas de HTML injecté).
+// Rendu Markdown minimal et sûr pour les réponses de l'orchestrateur : **gras**, *italique*, `code`, retours à
+// la ligne, listes « - » / « * ». Tout le reste reste du texte brut (pas de HTML injecté).
 
 function inline(text: string, keyPrefix: string): ReactNode[] {
-  return text.split(/(\*\*[^*]+\*\*)/g).map((part, i) => {
+  return text.split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|`[^`]+`)/g).map((part, i) => {
     const key = `${keyPrefix}-${i}`;
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4)
       return <strong key={key}>{part.slice(2, -2)}</strong>;
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2)
+      return <em key={key}>{part.slice(1, -1)}</em>;
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2)
+      return (
+        <code key={key} className="font-mono text-[0.92em]">
+          {part.slice(1, -1)}
+        </code>
+      );
     return <Fragment key={key}>{part}</Fragment>;
   });
 }
