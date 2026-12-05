@@ -531,3 +531,44 @@ def test_run_batches_horizons_and_signals(ch):
     assert reliability("CA_1", "FOODS", "run-test") in {"reliable", "watch", "unreliable"}
     assert reliability("TX_1", "FOODS", "run-test") == "unreliable"
     assert result["stock"] is None
+
+
+class _StoreSql:
+    """Faux client des bases magasin : garde le SQL reçu, rend des lignes comme ClickHouse."""
+
+    def __init__(self) -> None:
+        self.sql: list[str] = []
+
+    def query(self, sql: str) -> list[dict]:
+        import re
+
+        self.sql.append(sql)
+        if "GROUP BY item_id" in sql:
+            return [{"item_id": "FOODS_3_090"}]
+        if ".catalog" in sql:
+            return [{"item_id": "FOODS_3_090", "cat_id": "FOODS", "dept_id": "FOODS_3"}]
+        day = re.search(r"toString\(date\) AS (\w+)", sql).group(1)
+        value = "on_hand" if ".inventory" in sql else "units"
+        return [
+            {day: "2016-04-23", "item_id": "FOODS_3_090", value: 5.0},
+            {day: "2016-04-24", "item_id": "FOODS_3_090", value: 3.0},
+        ]
+
+
+def test_store_queries_never_compare_the_text_alias_date_to_a_date():
+    """`toString(date) AS date ... WHERE date <= toDate(...)` : erreur 386 sur le vrai serveur.
+
+    Une requête qui garde l'alias `date` doit porter `prefer_column_name_to_alias = 1`.
+    """
+    from hack.forecast.stock import _load_store
+
+    client = _StoreSql()
+    loaded = _load_store(client, "CA_1", date(2016, 4, 24), 1)
+
+    assert [item["series_id"] for item in loaded] == ["FOODS_3_090_CA_1"]
+    assert loaded[0]["on_hand"].iloc[-1] == 3.0
+    assert loaded[0]["demand"].iloc[-1] == 3.0
+    filtered = [sql for sql in client.sql if "WHERE" in sql and "date <=" in sql]
+    assert len(filtered) == 3
+    risky = [sql for sql in filtered if " AS date" in sql]
+    assert all("prefer_column_name_to_alias = 1" in sql for sql in risky)
