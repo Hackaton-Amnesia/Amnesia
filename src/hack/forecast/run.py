@@ -13,7 +13,7 @@ from hack.backtest import metrics
 from hack.config import settings
 from hack.data import select_series
 from hack.forecast.batch import chunks, forecast_batch
-from hack.forecast.calendar import load_m5_calendar
+from hack.forecast.calendar import load_m5_calendar, load_prices, price_enabled
 from hack.forecast.model import load_model
 from hack.forecast.schema import init_schema
 from hack.forecast.signals import (
@@ -256,6 +256,8 @@ def _demand(
     calendar = load_m5_calendar()
 
     daily = _groups(_select(states, as_of, top_n, "D"))
+    # Prix optionnel (HACK_PRICE_COVARIATE=1) : une requête, jours <= as_of.
+    prices = load_prices(daily, as_of) if price_enabled() else None
     forecast_started = time.perf_counter()
     live = _forecast_all(
         daily,
@@ -268,6 +270,7 @@ def _demand(
         freq="D",
         prefixes=LIVE_DAILY_PREFIXES,
         calendar=calendar,
+        prices=prices,
     )
     forecast_s = time.perf_counter() - forecast_started
 
@@ -290,6 +293,7 @@ def _demand(
         purpose="backtest",
         freq="D",
         calendar=calendar,
+        prices=prices,
     )
     by_id = {item["series_id"]: item for item in backcast}
     scored = [
@@ -311,6 +315,7 @@ def _demand(
         purpose="live",
         freq="7D",
         calendar=calendar,
+        prices=prices,
     )
 
     result = {
