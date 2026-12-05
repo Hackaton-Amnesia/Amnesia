@@ -8,7 +8,6 @@ import {
   MapIcon,
   NetworkIcon,
   StoreIcon,
-  WarehouseIcon,
   WorkflowIcon,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -44,7 +43,18 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
           <SidebarMenuItem>
             <SidebarMenuButton asChild className="data-[slot=sidebar-menu-button]:p-1.5!">
               <Link href={hrefWithRun('/logistique')}>
-                <WarehouseIcon className="size-5! text-primary" />
+                {/* Repère de marque : cinq barres de stock aux couleurs du logo Mistral. */}
+                <span aria-hidden className="flex h-5 items-end gap-0.5">
+                  {[
+                    ['var(--brand-1)', '45%'],
+                    ['var(--brand-2)', '70%'],
+                    ['var(--brand-3)', '100%'],
+                    ['var(--brand-4)', '60%'],
+                    ['var(--brand-5)', '35%'],
+                  ].map(([color, height]) => (
+                    <span key={color} className="w-1" style={{ background: color, height }} />
+                  ))}
+                </span>
                 <span className="text-base font-semibold">Amnesia</span>
               </Link>
             </SidebarMenuButton>

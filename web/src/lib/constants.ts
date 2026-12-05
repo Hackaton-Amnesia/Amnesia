@@ -117,7 +117,7 @@ export const STATE_COLORS: Record<StateId, { hex: string; badge: string; border:
     border: 'border-state-ca',
   },
   TX: {
-    hex: '#d97706',
+    hex: '#7c4fc4',
     badge: 'bg-state-tx/10 text-state-tx',
     border: 'border-state-tx',
   },

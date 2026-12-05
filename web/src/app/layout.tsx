@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Geist_Mono, Hanken_Grotesk } from 'next/font/google';
+import { Inter, Space_Mono } from 'next/font/google';
 import { Suspense, type CSSProperties } from 'react';
 
 import { AppSidebar } from '@/components/app-sidebar';
@@ -12,15 +12,12 @@ import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import './globals.css';
 
 // Faces are tokens in globals.css (--font-display / --font-outlier) built on these variables.
-const hanken = Hanken_Grotesk({
-  variable: '--font-hanken',
+// Inter et Space Mono sont les deux polices libres du site de Mistral (sa police de titrage est propriétaire).
+const inter = Inter({ variable: '--font-inter', subsets: ['latin'] });
+const spaceMono = Space_Mono({
+  variable: '--font-space-mono',
   subsets: ['latin'],
-  weight: ['400', '500', '600'],
-});
-const geistMono = Geist_Mono({
-  variable: '--font-geist-mono',
-  subsets: ['latin'],
-  weight: ['400'],
+  weight: ['400', '700'],
 });
 
 export const metadata: Metadata = {
@@ -30,7 +27,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
-    <html lang="fr" className={`${hanken.variable} ${geistMono.variable} h-full antialiased`}>
+    <html lang="fr" className={`${inter.variable} ${spaceMono.variable} h-full antialiased`}>
       <body className="min-h-full">
         <Providers>
           {/* RunProvider reads ?run= (useSearchParams): needs a Suspense boundary. */}
@@ -46,6 +43,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
               >
                 <AppSidebar variant="sidebar" />
                 <SidebarInset>
+                  <div className="brand-strip" aria-hidden />
                   <SiteHeader />
                   <div className="@container/main mx-auto flex w-full max-w-(--container) flex-1 flex-col gap-6 p-4 md:gap-8 md:px-8 md:py-6">
                     {children}
