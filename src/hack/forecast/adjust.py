@@ -80,7 +80,9 @@ def calibration_factor(
     for k in grid:
         cov = coverage(actual, np.maximum(med + k * (lo - med), 0.0), med + k * (hi - med))
         err = abs(cov - target)
-        if err < best_err - 1e-12 or (abs(err - best_err) <= 1e-12 and abs(k - 1) < abs(best_k - 1)):
+        if err < best_err - 1e-12 or (
+            abs(err - best_err) <= 1e-12 and abs(k - 1) < abs(best_k - 1)
+        ):
             best_k, best_err = float(k), err
     return best_k
 

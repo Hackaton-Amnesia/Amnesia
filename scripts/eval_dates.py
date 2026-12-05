@@ -78,8 +78,10 @@ def _f(x: float, nd: int = 3) -> str:
 
 def render(table: list[dict]) -> str:
     lines = [
-        "| date | séries | MASE Timestral | MASE naïf | Σ MAE Timestral | Σ MAE naïf "
-        "| gain % | couverture 80 | pires que naïf |",
+        (
+            "| date | séries | MASE Timestral | MASE naïf | Σ MAE Timestral | Σ MAE naïf "
+            "| gain % | couverture 80 | pires que naïf |"
+        ),
         "|" + "---|" * 9,
     ]
     for t in table:
@@ -131,7 +133,7 @@ def main() -> None:
         if not a.read_only:
             try:
                 run_chain(run_id, date.fromisoformat(d), states, a.top_n)
-            except Exception as exc:  # une date en échec ne bloque pas les autres
+            except Exception as exc:  # noqa: BLE001 - une date en échec ne bloque pas les autres
                 print(f"[{d}] échec du run : {type(exc).__name__}: {exc}", flush=True)
         table.append(aggregate(d, read_rows(run_id)))
     print(render(table))
