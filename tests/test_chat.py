@@ -109,6 +109,12 @@ def test_approved_means_a_human_said_yes(eng):
     assert tools["list_actions"].call('{"status": "executed_sandbox"}') == yes
     pending = tools["list_actions"].call('{"status": "pending"}')
     assert all(a["status"] == "pending" for a in pending)
+    # totals are computed in code: the model must not add up quantities itself
+    totals = tools["run_overview"].call("{}")["totals"]
+    for kind in ("transfer", "order"):
+        mine = [a for a in yes if a["kind"] == kind]
+        assert totals[kind]["approved"]["count"] == len(mine)
+        assert totals[kind]["approved"]["units"] == sum(a["qty_decided"] for a in mine)
 
 
 def test_history_is_passed_and_bounded(eng):
