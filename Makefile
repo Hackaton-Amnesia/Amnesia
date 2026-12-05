@@ -1,4 +1,4 @@
-.PHONY: up down logs ps install schema smoke approve ch weights lint models api test
+.PHONY: up down logs ps install schema smoke approve ch weights lint models api api-real test
 
 up:            ## start Langfuse + ClickHouse (+ postgres/redis/minio)
 	docker compose up -d
@@ -33,5 +33,7 @@ data-inventory: ## lot data : stock simulé à AS_OF (ex. make data-inventory AS
 	uv run python -c "import datetime as d; from hack import data; print(data.build_inventory(d.date.fromisoformat('$(AS_OF)')))"
 api:           ## web API on http://localhost:8000 (docs: /docs). Mock data by default (HACK_ENGINE=mock)
 	uv run uvicorn hack.api.app:app --reload --port 8000
+api-real:      ## same API on the real engine: ClickHouse + Langfuse (needs .env). Stubs fill in for missing lots
+	HACK_ENGINE=real uv run uvicorn hack.api.app:app --port 8000
 test:
 	uv run pytest -q

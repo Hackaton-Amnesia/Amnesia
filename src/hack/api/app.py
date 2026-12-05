@@ -6,6 +6,7 @@ The real engine (pipeline + agents + ClickHouse + Langfuse) plugs in behind the 
 
 import os
 from functools import lru_cache
+from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -18,11 +19,17 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 
 
 @lru_cache(maxsize=1)
-def engine() -> MockEngine:
+def engine() -> Any:
     name = os.getenv("HACK_ENGINE", "mock")
-    if name != "mock":
-        raise RuntimeError(f"HACK_ENGINE={name} is not available yet: only 'mock' exists")
-    return MockEngine()
+    if name == "mock":
+        return MockEngine()
+    if name == "real":
+        from hack.api.engine import RealEngine
+        from hack.api.ports import Ports
+        from hack.api.store import ClickHouseStore
+
+        return RealEngine(ClickHouseStore(), Ports())
+    raise RuntimeError(f"HACK_ENGINE={name}: expected 'mock' or 'real'")
 
 
 def _run_or_404(run_id: str) -> Run:
@@ -34,7 +41,12 @@ def _run_or_404(run_id: str) -> Run:
 
 @app.get("/health")
 def health() -> dict:
-    return {"ok": True, "engine": engine().name}
+    eng = engine()
+    return {
+        "ok": True,
+        "engine": eng.name,
+        "stages": getattr(getattr(eng, "ports", None), "stages", None),
+    }
 
 
 @app.post("/runs", response_model=RunCreated, status_code=201)
@@ -79,7 +91,10 @@ def get_forecast(
     _run_or_404(run_id)
     if horizon not in (28, 91):
         raise HTTPException(422, "horizon must be 28 or 91")
-    return engine().forecast(run_id, series_id, horizon)
+    try:
+        return engine().forecast(run_id, series_id, horizon)
+    except LookupError as err:
+        raise HTTPException(404, str(err)) from None
 
 
 @app.post("/actions/{action_id}/decision", response_model=Action)

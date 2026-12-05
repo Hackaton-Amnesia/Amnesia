@@ -120,7 +120,10 @@ class Run(BaseModel):
     cost_usd: float = 0.0
     langfuse_trace_url: str | None = None
     stock_source: str = "synthetic"  # M5 has no inventory: stock levels are simulated
-    mock: bool = False
+    mock: bool = False  # true when at least one stage below is a stub
+    stages: dict[str, str] = {}  # forecast / agents -> "real" | "stub"
+    trace_id: str | None = None
+    error: str | None = None  # set when status = failed
 
 
 class RunSummary(BaseModel):
@@ -164,3 +167,4 @@ class Forecast(BaseModel):
     history: Points
     forecast: Fan
     backtest: BacktestWindow  # the last 28 days before as_of, hidden from the model
+    mock: bool = False  # true = placeholder curve, not a Timestral forecast

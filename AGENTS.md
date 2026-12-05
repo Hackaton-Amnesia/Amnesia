@@ -135,15 +135,16 @@ sql/           un fichier par lot : schema.sql (existant), data.sql, pipeline.sq
 ### 5.2 Tables ClickHouse (base `hackathon`)
 Existantes : `raw_series`, `forecasts`, `agent_outputs`, `backtests`, `actions`.
 
-**Déjà chargées dans la base** (constaté le 5 décembre à 13h) : `m5_sales` (59 M de lignes : `id`, `item_id`, `dept_id`, `cat_id`, `store_id`, `state_id`, `date`, `sales`), `m5_prices`, `m5_calendar`, `splits` (test à partir du 30 avril 2015) et les vues `m5_sales_train` / `m5_sales_test`. La hiérarchie des séries se lit donc dans `m5_sales`.
+**Déjà chargées dans la base** (constaté le 5 décembre à 13h) : `m5_sales` (59 M de lignes : `id`, `item_id`, `dept_id`, `cat_id`, `store_id`, `state_id`, `date`, `sales`), `m5_prices`, `m5_calendar`, `splits` (test à partir du 30 avril 2015) et les vues `m5_sales_train` / `m5_sales_test`. Le lot `data` a copié ces ventes dans `raw_series` (`source = 'm5'`, 59 M de lignes) et construit `series_meta`, `inventory` et les vues `series_dept_store`, `series_weekly`, `series_dept_store_weekly` (`sql/data.sql`). Le lot `api` a ajouté `runs` (`sql/api.sql`).
 
 À ajouter :
 
 | Table | Lot | Colonnes |
 |---|---|---|
+| `series_meta` | data | `series_id` (ex. `FOODS_3_090_CA_3`), `item_id`, `dept_id`, `cat_id`, `store_id`, `state_id`, `level` (`item` \| `dept`) |
 | `inventory` | data | `store_id`, `item_id`, `as_of` Date, `on_hand` Float64, `source` (`synthetic`) |
 | `signals` | forecast | `run_id`, `state_id`, `store_id`, `cat_id`, `item_id`, `series_id`, `horizon_days`, `demand_median`, `demand_q90`, `on_hand`, `gap_median`, `gap_q90`, `kind` (`need` \| `surplus` \| `ok`), `days_to_stockout` Nullable, `reliability`, `forecast_id` |
-| `runs` | api | `run_id`, `as_of` Date, `status`, `created_at`, `updated_at`, `trace_id`, `cost_usd` |
+| `runs` | api | `run_id`, `as_of` Date, `status`, `created_at`, `updated_at`, `trace_id`, `cost_usd`, `payload` (l'état complet en JSON) |
 
 `gap = on_hand − demande` : négatif = besoin, positif = excédent.
 
