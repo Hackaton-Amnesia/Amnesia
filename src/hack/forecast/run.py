@@ -1,5 +1,7 @@
 """Chaîne de prévision : sélection SQL, Timestral par lots, backtest, signaux."""
 
+import logging
+import os
 import time
 from datetime import date
 
@@ -71,6 +73,34 @@ def _clear_run(run_id: str) -> None:
 
 
 def _inventory(as_of: date) -> dict[tuple[str, str], float]:
+    """Stock par (magasin, produit) à `as_of`.
+
+    `HACK_STOCK_SOURCE` choisit la source : `inventory` (défaut, table `inventory` du lot data)
+    ou `hq` (bases par magasin, vue nationale `hq.v_inventory`). Si `hq` est illisible ou n'a
+    aucune ligne à cette date, on retombe sur `inventory` avec un avertissement.
+    """
+    log = logging.getLogger("hack.forecast")
+    source = os.getenv("HACK_STOCK_SOURCE", "inventory").strip().lower() or "inventory"
+    if source == "hq":
+        try:
+            rows = (
+                db.client()
+                .query(
+                    "SELECT store_id, item_id, on_hand FROM hq.v_inventory "
+                    "WHERE date = {as_of:Date}",
+                    parameters={"as_of": as_of},
+                )
+                .result_rows
+            )
+        except Exception as exc:  # noqa: BLE001 - base `hq` absente ou illisible : repli
+            rows, why = [], f"hq.v_inventory illisible ({exc})"
+        else:
+            why = f"aucun stock au {as_of} dans hq.v_inventory"
+        if rows:
+            return {(store, item): float(on_hand) for store, item, on_hand in rows}
+        log.warning("HACK_STOCK_SOURCE=hq : %s, repli sur `inventory`", why)
+    elif source != "inventory":
+        log.warning("HACK_STOCK_SOURCE=%r inconnu : source `inventory` utilisée", source)
     rows = (
         db.client()
         .query(
