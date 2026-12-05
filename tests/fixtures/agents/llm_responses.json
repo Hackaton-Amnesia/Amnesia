@@ -1,0 +1,15 @@
+{
+  "state_CA": {"summary": "Rupture prévue à CA_3 et CA_2.", "transfers": [
+    {"item_id": "HOUSEHOLD_1_118", "from_store": "CA_1", "to_store": "CA_3", "qty_median": 9999, "qty_q90": 9999, "reason": "CA_1 en excédent"},
+    {"item_id": "FOODS_3_090", "from_store": "CA_1", "to_store": "CA_3", "reason": "tentative interdite : FOODS"},
+    {"item_id": "HOUSEHOLD_1_118", "from_store": "TX_1", "to_store": "CA_3", "reason": "tentative interdite : autre État"},
+    {"item_id": "HOBBIES_1_001", "from_store": "CA_4", "to_store": "CA_2", "reason": "CA_4 en excédent"}
+  ]},
+  "state_empty": {"summary": "Rien à signaler.", "transfers": []},
+  "supervisor": {"summary": "Commandes pour les besoins restants.", "notes": "", "orders": [
+    {"item_id": "FOODS_3_090", "store_id": "CA_3", "qty_median": 1, "reason": "FOODS : pas de transfert"},
+    {"item_id": "HOUSEHOLD_1_118", "store_id": "CA_3", "reason": "déjà couvert par un transfert approuvé"},
+    {"item_id": "HOBBIES_1_001", "store_id": "CA_2", "reason": "transfert refusé"}
+  ]},
+  "invalid": "{\"summary\": \"Rupture prévue\", \"transfers\": [{\"item_id\": "
+}

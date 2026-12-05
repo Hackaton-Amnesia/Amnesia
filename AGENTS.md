@@ -106,6 +106,19 @@ Statuts d'une exécution : `forecasting → state_planning → awaiting_state_ap
 Outils des agents (fonctions Python exposées au modèle, chacune tracée) :
 `get_signals(state, kind)`, `get_forecast(series_id, horizon)`, `get_backtest(store_id, cat_id)`, `propose_transfer(...)`, `propose_order(...)`, `write_report(...)`.
 
+### 4.1 Règles de décision des agents (lot/agents)
+
+- **Quantité prudente** : sur un signal `unreliable`, l'agent propose
+  `min(qty_median, stock − stock_sécurité)` et l'explique dans `reason`.
+- **JSON invalide** : un seul rejeu. Si le 2ᵉ essai échoue, l'erreur est écrite
+  dans `agent_outputs`, aucune action n'est proposée pour cet État,
+  et les autres États continuent.
+- **`reliability`** ∈ {`reliable`, `unreliable`} (aligné sur la table `signals`).
+- **Superviseur** : avant de commander, il lit les transferts du même `run_id`
+  au statut `approved` ou `rejected` et en tient compte.
+- **Coût** : tokens réels renvoyés par Mistral (visibles dans Langfuse) × prix
+  actuel publié par Mistral. Jamais d'estimation.
+
 ---
 
 ## 5. Les coutures (contrats entre lots)
