@@ -2,17 +2,13 @@
 
 .carte-map {
   font-family: var(--font-sans), system-ui, sans-serif;
-  background: #e8edf2;
+  background: var(--background, #fafaf4);
 }
 .carte-offline .carte-map {
-  background: #f4f6f9;
+  background: var(--background, #fafaf4);
 }
 .carte-dark .carte-map {
-  background: #1b2130;
-}
-.carte-dark .carte-map .leaflet-tile-pane {
-  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.88)
-    saturate(0.6);
+  background: #101013;
 }
 
 /* Pending routes: dashes flow in the direction of the move (offset = pattern length). */
@@ -83,31 +79,31 @@
   filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.9));
 }
 
-/* Distribution centres: square markers. */
+/* Centres de distribution : un carré d'encre à plat, souligné de la couleur de l'État. */
 .carte-dc {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 4px;
-  background: #0f172a;
-  color: #fff;
-  border: 2px solid #fff;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
-  font-size: 11px;
+  box-sizing: border-box;
+  border-radius: 2px;
+  background: #101013;
+  color: #fafaf4;
+  border-bottom: 3px solid transparent;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.02em;
 }
 
-/* Tooltips: store labels, route labels. */
+/* Étiquettes de magasin : papier blanc, filet fin, pas d'ombre. */
 .leaflet-tooltip.carte-store-label {
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(15, 23, 42, 0.15);
-  border-radius: 6px;
+  background: #fff;
+  border: 1px solid var(--border, #e3e3de);
+  border-radius: 4px;
   padding: 1px 6px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
-  font-size: 13px;
-  line-height: 1.35;
-  color: #0f172a;
+  box-shadow: none;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--foreground, #101013);
 }
 .leaflet-tooltip.carte-store-label::before {
   display: none;
@@ -131,6 +127,17 @@
 }
 .carte-map .leaflet-popup-content-wrapper {
   border-radius: 10px;
+}
+/* Boutons de zoom : même trait que le reste de l'interface. */
+.carte-map .leaflet-bar {
+  border: 1px solid var(--border, #e3e3de);
+  border-radius: 6px;
+  box-shadow: none;
+  overflow: hidden;
+}
+.carte-map .leaflet-bar a {
+  color: var(--foreground, #101013);
+  border-bottom-color: var(--border, #e3e3de);
 }
 .carte-map .leaflet-popup-content {
   margin: 12px 14px;
