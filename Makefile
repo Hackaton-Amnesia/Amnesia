@@ -24,3 +24,10 @@ lint:
 	uv run ruff check src scripts && uv run ruff format --check src scripts
 models:        ## list Mistral model ids available to your key (find exact Large 4 id)
 	uv run python -c "from hack.llm import client; print(sorted(m.id for m in client().models.list().data if 'large' in m.id or 'timestral' in m.id))"
+.PHONY: data-schema data-load data-inventory
+data-schema:   ## lot data : series_meta, inventory, vues (après make schema)
+	uv run python -c "from hack import data; data.init_schema(); print('data schema ok')"
+data-load:     ## lot data : charge M5 depuis Hugging Face (N=50 pour un sous-ensemble)
+	uv run python -c "from hack import data; print(data.load_m5($(or $(N),None)))"
+data-inventory: ## lot data : stock simulé à AS_OF (ex. make data-inventory AS_OF=2016-04-24)
+	uv run python -c "import datetime as d; from hack import data; print(data.build_inventory(d.date.fromisoformat('$(AS_OF)')))"

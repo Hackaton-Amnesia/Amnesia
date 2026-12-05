@@ -42,7 +42,27 @@ ARRAY JOIN timestamp AS t, target AS v;
 
 M5 ne contient pas de stock. On en génère un, marqué `source = 'synthetic'`, et **on le dit au jury**.
 
-Règle proposée (à ajuster par le lot `data`) : stock à la date `as_of` = ventes moyennes des 28 derniers jours × un nombre de jours de couverture tiré au hasard par produit et magasin, entre 3 et 45 jours, avec une graine fixe. Une couverture courte donne une rupture à venir, une longue donne un excédent : la démo contient les deux.
+Règle retenue (lot `data`, `hack.data.build_inventory(as_of)`, calculée entièrement en SQL) :
+
+- stock à `as_of` = ventes moyennes des **28 jours finissant à `as_of`** × **jours de couverture** ;
+- jours de couverture tirés **entre 3 et 45** par produit × magasin : `3 + cityHash64(series_id, 42) % 43`. La graine `42` est fixe : le même `as_of` donne toujours le même stock ;
+- arrondi à l'unité supérieure ; colonne `cover_days` gardée dans `inventory` pour l'expliquer.
+
+Sur l'horizon de 28 jours, une couverture de 3 à 27 jours donne un besoin (rupture avant la fin), une couverture de 29 à 45 jours un excédent : la démo contient les deux, et deux magasins d'un même État tirent des couvertures différentes pour un même produit, ce qui crée des transferts possibles.
+
+## 2 bis. Ce que le lot `data` expose
+
+| Objet | Ce que c'est |
+|---|---|
+| `series_meta` | une ligne par série : `level = 'item'` (`FOODS_3_090_CA_3`) ou `'dept'` (`FOODS_3_CA_3`), avec `item_id`, `dept_id`, `cat_id`, `store_id`, `state_id`. Remplie en SQL depuis les ids de `raw_series`. |
+| `inventory` | stock simulé par `store_id`, `item_id`, `as_of` |
+| vue `series_dept_store` | ventes quotidiennes rayon × magasin (70 séries), agrégées en SQL |
+| vues `series_weekly`, `series_dept_store_weekly` | ventes par semaine du lundi (exploration, interface) |
+| `data.load_m5(limit_items_per_store=None)` | copie M5 dans `raw_series` depuis la table `m5_sales` de la base partagée (ou, à défaut, depuis Hugging Face par `url()`), tout en SQL ; `N` = les N produits les plus vendus de chaque catégorie, les mêmes dans les 10 magasins |
+| `data.build_inventory(as_of)` | le stock simulé ci-dessus |
+| `data.select_series(state, cat, as_of, top_n, level='item', freq='D')` | format long, rien après `as_of`. `top_n` produits par magasin classés sur les 28 jours avant `as_of`. `freq='W'` : semaines complètes qui finissent exactement à `as_of` (horizon 13 semaines) |
+
+Commandes : `make data-schema` (tables et vues), `make data-load` (M5 complet), `make data-load N=50` (sous-ensemble pour développer).
 
 ## 3. Les fichiers de la compétition Kaggle (`calendar.csv`, `sell_prices.csv`)
 
