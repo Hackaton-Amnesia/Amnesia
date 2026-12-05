@@ -30,7 +30,12 @@ def _decide_all(
 
 
 def test_health(client):
-    assert client.get("/health").json() == {"ok": True, "engine": "mock", "stages": None}
+    assert client.get("/health").json() == {
+        "ok": True,
+        "engine": "mock",
+        "stages": None,
+        "stock_source": "MockKpis",
+    }
 
 
 def test_latest_is_a_finished_run_from_the_start(client):

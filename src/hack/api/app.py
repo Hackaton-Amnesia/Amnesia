@@ -26,12 +26,15 @@ def engine() -> Any:
         return MockEngine()
     if name == "real":
         from hack.api.engine import RealEngine
-        from hack.api.kpis import InventoryKpis, SignalsKpis
+        from hack.api.kpis import HqKpis, InventoryKpis, SignalsKpis
         from hack.api.ports import Ports
         from hack.api.store import ClickHouseStore
 
         store, ports = ClickHouseStore(), Ports()
-        ports.kpis = SignalsKpis() if ports.stages["forecast"] == "real" else InventoryKpis()
+        if ports.stages["forecast"] == "real":
+            ports.kpis = SignalsKpis()  # stock and Timestral demand, as the pipeline computed them
+        else:  # stock only: the per-store databases when they exist, else hackathon.inventory
+            ports.kpis = HqKpis() if HqKpis.available() else InventoryKpis()
         return RealEngine(store, ports)
     raise RuntimeError(f"HACK_ENGINE={name}: expected 'mock' or 'real'")
 
@@ -50,6 +53,7 @@ def health() -> dict:
         "ok": True,
         "engine": eng.name,
         "stages": getattr(getattr(eng, "ports", None), "stages", None),
+        "stock_source": type(eng.kpis).__name__,
     }
 
 
