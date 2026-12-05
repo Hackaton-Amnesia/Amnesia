@@ -66,7 +66,7 @@ Chaque bloc de chiffres porte deux drapeaux, à afficher tels quels (« — » q
 
 | Drapeau | Vrai quand |
 |---|---|
-| `stock_known` | le stock vient de la table `inventory` (stock **simulé** du lot data, `stock_source = synthetic`) |
+| `stock_known` | le stock vient des bases par magasin (`store_*`, vues `hq.v_*`) quand elles existent, sinon de `hackathon.inventory`. Dans les deux cas c'est un stock **simulé**. `GET /health` dit laquelle sert : `stock_source` = `HqKpis` ou `InventoryKpis` |
 | `demand_known` | la demande vient de Timestral, par la table `signals` de la chaîne de prévision |
 
 Sur le moteur réel, tant que la chaîne de prévision n'est pas branchée : **stock connu, demande inconnue** (`demand_median`, `demand_q90` et les écarts valent 0, `demand_known` faux). Aucune demande n'est inventée.
