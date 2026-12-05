@@ -34,3 +34,4 @@ packages = ["src/hack"]
 
 [tool.ruff]
 line-length = 100
+src = ["src"]

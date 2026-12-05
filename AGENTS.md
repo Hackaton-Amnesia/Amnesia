@@ -130,7 +130,7 @@ Outils des agents (fonctions Python exposées au modèle, chacune tracée) :
 | Fichier | Ce qu'il fait déjà |
 |---|---|
 | `db.py` | client ClickHouse, `init_schema()`, `insert_rows()`, `log_agent_output()` |
-| `forecast.py` | `forecast_series()` : une série → Timestral → table `forecasts` |
+| `forecast/` | `forecast_series()` dans `model.py` (réexporté) ; `run`, `reliability`, `init_schema` |
 | `backtest.py` | `run_backtest()` : MAE, RMSE, MAPE, MASE, WQL, couverture, contre le naïf saisonnier |
 | `llm.py` | `chat()` : appel Mistral tracé dans Langfuse et écrit dans `agent_outputs` |
 | `actions.py` | `propose()`, `pending()`, `decide()`, `execute_sandbox()` |
@@ -141,7 +141,7 @@ On **ajoute** des sous-paquets, un par lot. On ne réécrit pas ces fichiers ; u
 ```
 src/hack/
   data/        lot data      chargement M5, stock simulé, vues SQL
-  pipeline/    lot forecast  prévision par lots, backtest, signaux
+  forecast/    lot forecast  Timestral, prévision par lots, backtest, signaux
   agents/      lot agents    agents d'État, superviseur, outils
   api/         lot api       FastAPI, exécutions, coût, traces
 web/           lot web       interface Next.js
@@ -181,13 +181,13 @@ Dans `raw_series`, la colonne `source` vaut `m5` ; les séries agrégées par ra
 | Lot | Expose |
 |---|---|
 | data | `data.load_m5(limit_items_per_store=None)`, `data.build_inventory(as_of)`, `data.select_series(state, cat, as_of, top_n) -> DataFrame` (SQL) |
-| forecast | `pipeline.run(run_id, as_of, states=None, top_n=50) -> dict` (prévisions + backtest + signaux), `pipeline.reliability(store_id, cat_id, run_id) -> str` |
+| forecast | `forecast.run(run_id, as_of, states=None, top_n=50) -> dict` (prévisions + backtest + signaux), `forecast.reliability(store_id, cat_id, run_id) -> str` |
 | agents | `agents.run_state(run_id, state) -> StateReport`, `agents.run_supervisor(run_id) -> SupervisorReport` ; **(proposé)** `agents.plan_run(run_id, as_of, states=None) -> RunPlan` |
-| api | les routes ci-dessous ; orchestre `pipeline.run` → `run_state` ×3 → attente → `run_supervisor` |
+| api | les routes ci-dessous ; orchestre `forecast.run` → `run_state` ×3 → attente → `run_supervisor` |
 
 `StateReport` : `{state, summary, alerts: [{store_id, item_id, days_to_stockout, reliability}], transfers: [action_id], unmet_needs: [{store_id, item_id, qty_median, qty_q90}]}`.
 `SupervisorReport` : `{summary, orders: [action_id], notes}`.
-**(proposé)** `RunPlan` : `{states, cats, top_n, reason}`. `pipeline.run` accepte alors `cats=None` en plus ; sans plan, il prévoit tout comme avant.
+**(proposé)** `RunPlan` : `{states, cats, top_n, reason}`. `forecast.run` accepte alors `cats=None` en plus ; sans plan, il prévoit tout comme avant.
 
 ### 5.4 API HTTP (FastAPI, port 8000) — mode d'emploi : `docs/API.md`
 | Méthode | Route | Réponse |
