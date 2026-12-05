@@ -1,7 +1,7 @@
 'use client';
 
 // TanStack Query hooks for the live Langfuse explorer. They only call our own route handlers
-// (/api/langfuse/*); the Langfuse keys stay on the server. Polls every 15 s while the tab is
+// (/api/langfuse/*); the Langfuse keys stay on the server. Polls every 60 s while the tab is
 // visible (TanStack pauses intervals in background tabs by default).
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -16,7 +16,7 @@ import type {
   LfSessionsResponse,
 } from './model';
 
-export const LANGFUSE_POLL_MS = 15_000;
+export const LANGFUSE_POLL_MS = 60_000; // 15 s faisait dépasser le quota Langfuse (erreur 429) à plusieurs
 
 export class LangfuseApiError extends Error {
   constructor(

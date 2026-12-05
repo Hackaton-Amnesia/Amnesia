@@ -2,7 +2,7 @@
 
 // « Langfuse (en direct) »: live view of the Langfuse Cloud data of a run (session = run_id).
 // Session picker (default: the current run if Langfuse has it, else the latest real session),
-// KPIs from the metrics API, then tree / timeline / costs / scores. Polls every 15 s while the
+// KPIs from the metrics API, then tree / timeline / costs / scores. Polls every 60 s while the
 // tab is visible; the public API lags a few minutes, which the header says.
 
 import { useEffect, useMemo, useState } from 'react';
@@ -34,6 +34,7 @@ import {
 import { LangfuseCostChart } from './langfuse-cost-chart';
 import { LangfuseScores } from './langfuse-scores';
 import { LangfuseTimeline } from './langfuse-timeline';
+import { LangfuseOutline } from './langfuse-outline';
 import { LangfuseTraceTree } from './langfuse-trace-tree';
 import {
   formatAge,
@@ -202,7 +203,7 @@ export function LangfuseExplorer({
               'text-xs tabular-nums',
               stale ? 'text-destructive' : 'text-muted-foreground',
             )}
-            title="Lu depuis l’API publique Langfuse, actualisé toutes les 15 s ; quelques minutes de retard possibles."
+            title="Lu depuis l’API publique Langfuse, actualisé toutes les 60 s ; quelques minutes de retard possibles."
           >
             Mis à jour {lastUpdate ? formatAge(lastUpdate, now) : '—'}
           </span>
@@ -293,15 +294,19 @@ export function LangfuseExplorer({
             />
           </dl>
 
-          <Tabs defaultValue="tree">
+          <Tabs defaultValue="outline">
             <TabsList>
-              <TabsTrigger value="tree">Arbre</TabsTrigger>
+              <TabsTrigger value="outline">Étapes</TabsTrigger>
+              <TabsTrigger value="tree">Arbre complet</TabsTrigger>
               <TabsTrigger value="timeline">Chronologie</TabsTrigger>
               <TabsTrigger value="costs">Coûts et latences</TabsTrigger>
               <TabsTrigger value="scores">
                 Scores{scoresQ.data ? ` (${scoresQ.data.scores.length})` : ''}
               </TabsTrigger>
             </TabsList>
+            <TabsContent value="outline">
+              <LangfuseOutline observations={observations} />
+            </TabsContent>
             <TabsContent value="tree">
               <LangfuseTraceTree observations={observations} traceUrlFor={traceUrlFor} />
             </TabsContent>
