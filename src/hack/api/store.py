@@ -206,6 +206,20 @@ class ClickHouseStore:
         }
 
 
+def _default_quantity(payload: dict) -> float:
+    """What a plain approval signs.
+
+    An order that carries a service-level quantity (`qty_service_level`, written by the
+    supervisor from the Timestral quantiles at the category's target) signs that quantity.
+    Otherwise the q90, unless the agent could not cover it (a transfer is capped by what the
+    source store can spare, so its q90 may be below its median, even zero).
+    """
+    service = payload.get("qty_service_level")
+    if payload.get("kind") == "order" and service is not None:
+        return float(service)
+    return max(payload.get("qty_q90") or 0, payload.get("qty_median") or 0)
+
+
 def _apply_decision(row: dict, decision: str, by: str, qty: float | None) -> None:
     if row["status"] != "pending":
         raise ValueError(f"action already decided: {row['status']}")
@@ -219,10 +233,7 @@ def _apply_decision(row: dict, decision: str, by: str, qty: float | None) -> Non
     elif row["kind"] == "briefing":
         row["status"] = "approved"  # acknowledged: nothing to execute
     else:
-        # Approve keeps the q90 quantity, unless the agent could not cover it (a transfer is capped
-        # by what the source store can spare, so its q90 may be below its median, even zero).
-        covering = max(payload.get("qty_q90") or 0, payload.get("qty_median") or 0)
-        payload["qty_decided"] = qty if decision == "edit" else covering
+        payload["qty_decided"] = qty if decision == "edit" else _default_quantity(payload)
         row["status"] = "executed_sandbox"
 
 
