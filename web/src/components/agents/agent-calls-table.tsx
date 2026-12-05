@@ -26,7 +26,7 @@ import { AGENT_MODELS } from '@/lib/constants';
 import type { AgentCall, AgentCallStatus, AgentModel } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
-import { agentColor, agentLabel, formatCost, formatDuration, formatTokens, isRerunnable } from './format';
+import { agentLabel, formatCost, formatDuration, formatTokens, isRerunnable } from './format';
 
 const STATUS_LABELS: Record<AgentCallStatus, string> = {
   queued: 'En attente',
@@ -59,7 +59,13 @@ const MODEL_INFO: Record<AgentModel, { title: string; hint: string }> = {
 
 const col = dataTableColumnHelper<AgentCall>();
 
-export function AgentCallsTable({ runId, className }: { runId: string | null; className?: string }) {
+export function AgentCallsTable({
+  runId,
+  className,
+}: {
+  runId: string | null;
+  className?: string;
+}) {
   const calls = useAgentCalls(runId);
   const rerun = useRerunAgent(runId);
   const [target, setTarget] = useState<AgentCall | null>(null);
@@ -77,7 +83,7 @@ export function AgentCallsTable({ runId, className }: { runId: string | null; cl
       pending.current.delete(agent);
       if (c.status === 'done') {
         toast.success(`${agentLabel(agent)} relancé avec ${m}`, {
-          description: `${formatDuration(c.duration_ms)} · ${formatCost(c.cost_usd)} · ${c.summary}`,
+          description: `${formatDuration(c.duration_ms)}, ${formatCost(c.cost_usd)}. ${c.summary}`,
         });
       } else {
         toast.error(`Échec de la relance de ${agentLabel(agent)}`);
@@ -86,7 +92,11 @@ export function AgentCallsTable({ runId, className }: { runId: string | null; cl
   }, [calls.data]);
 
   const openRerun = (c: AgentCall) => {
-    setModel((AGENT_MODELS as string[]).includes(c.model) ? (c.model as AgentModel) : 'mistral-small-latest');
+    setModel(
+      (AGENT_MODELS as string[]).includes(c.model)
+        ? (c.model as AgentModel)
+        : 'mistral-small-latest',
+    );
     setTarget(c);
   };
 
@@ -98,7 +108,9 @@ export function AgentCallsTable({ runId, className }: { runId: string | null; cl
       {
         onSuccess: () => {
           pending.current.set(agent, model);
-          toast.info(`Relance de ${agentLabel(agent)} lancée`, { description: `Modèle : ${model}` });
+          toast.info(`Relance de ${agentLabel(agent)} lancée`, {
+            description: `Modèle : ${model}`,
+          });
           setTarget(null);
         },
         onError: (e) => {
@@ -106,7 +118,9 @@ export function AgentCallsTable({ runId, className }: { runId: string | null; cl
             setRerunAvailable(false);
             setTarget(null);
           }
-          toast.error('Relance impossible', { description: e instanceof Error ? e.message : undefined });
+          toast.error('Relance impossible', {
+            description: e instanceof Error ? e.message : undefined,
+          });
         },
       },
     );
@@ -117,15 +131,16 @@ export function AgentCallsTable({ runId, className }: { runId: string | null; cl
       col.accessor('agent', {
         header: 'Agent',
         cell: (info) => (
-          <span className="inline-flex items-center gap-1.5 font-medium whitespace-nowrap">
-            <span className="size-2 rounded-full" style={{ background: agentColor(info.getValue()) }} />
-            {agentLabel(info.getValue())}
-          </span>
+          <span className="font-medium whitespace-nowrap">{agentLabel(info.getValue())}</span>
         ),
       }),
       col.accessor('step', {
         header: 'Étape',
-        cell: (info) => <span className="block max-w-[10rem] text-xs whitespace-normal text-muted-foreground">{info.getValue()}</span>,
+        cell: (info) => (
+          <span className="block max-w-[10rem] text-xs whitespace-normal text-muted-foreground">
+            {info.getValue()}
+          </span>
+        ),
       }),
       col.accessor('status', {
         header: 'Statut',
@@ -133,7 +148,11 @@ export function AgentCallsTable({ runId, className }: { runId: string | null; cl
       }),
       col.accessor('model', {
         header: 'Modèle',
-        cell: (info) => <span className="block max-w-[9rem] font-mono text-[11px] break-all">{info.getValue()}</span>,
+        cell: (info) => (
+          <span className="block max-w-[9rem] font-mono text-[11px] break-all">
+            {info.getValue()}
+          </span>
+        ),
       }),
       col.accessor('duration_ms', {
         header: 'Durée',
@@ -145,7 +164,7 @@ export function AgentCallsTable({ runId, className }: { runId: string | null; cl
       }),
       col.accessor((r) => r.tokens_in + r.tokens_out, {
         id: 'tokens',
-        header: 'Tokens',
+        header: 'Jetons',
         cell: (info) => (
           <span className="tabular-nums whitespace-nowrap">
             {formatTokens(info.row.original.tokens_in, info.row.original.tokens_out)}
@@ -154,7 +173,9 @@ export function AgentCallsTable({ runId, className }: { runId: string | null; cl
       }),
       col.accessor('cost_usd', {
         header: 'Coût',
-        cell: (info) => <span className="tabular-nums whitespace-nowrap">{formatCost(info.getValue())}</span>,
+        cell: (info) => (
+          <span className="tabular-nums whitespace-nowrap">{formatCost(info.getValue())}</span>
+        ),
       }),
       col.accessor('summary', {
         header: 'Résumé',
@@ -227,7 +248,8 @@ export function AgentCallsTable({ runId, className }: { runId: string | null; cl
   );
 
   if (!runId) return <EmptyState className={className} title="Aucune exécution sélectionnée" />;
-  if (calls.isLoading) return <LoadingState className={className} label="Chargement des appels d’agents…" />;
+  if (calls.isLoading)
+    return <LoadingState className={className} label="Chargement des appels d’agents…" />;
   if (calls.error)
     return (
       <ErrorState
@@ -252,7 +274,8 @@ export function AgentCallsTable({ runId, className }: { runId: string | null; cl
           <DialogHeader>
             <DialogTitle>Relancer {target ? agentLabel(target.agent) : ''}</DialogTitle>
             <DialogDescription>
-              L’agent refait son travail sur les mêmes données. La nouvelle exécution est tracée dans Langfuse.
+              L’agent refait son travail sur les mêmes données. La nouvelle exécution est tracée
+              dans Langfuse.
             </DialogDescription>
           </DialogHeader>
           <div role="radiogroup" aria-label="Modèle" className="grid gap-2 sm:grid-cols-2">

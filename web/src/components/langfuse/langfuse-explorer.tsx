@@ -5,17 +5,19 @@
 // KPIs from the metrics API, then tree / timeline / costs / scores. Polls every 15 s while the
 // tab is visible; the public API lags a few minutes, which the header says.
 
-import { ExternalLinkIcon, FlaskConicalIcon, InfoIcon, RefreshCwIcon, TriangleAlertIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
-import { AgentBadge } from '@/components/decision-inspector/agent-badge';
 import { LoadingState } from '@/components/shared/states';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { cn } from '@/lib/utils';
@@ -30,7 +32,7 @@ import {
   useLangfuseSessions,
 } from './hooks';
 import { LangfuseCostChart } from './langfuse-cost-chart';
-import { LangfuseScoreChips, LangfuseScores } from './langfuse-scores';
+import { LangfuseScores } from './langfuse-scores';
 import { LangfuseTimeline } from './langfuse-timeline';
 import { LangfuseTraceTree } from './langfuse-trace-tree';
 import {
@@ -38,12 +40,10 @@ import {
   formatClock,
   formatDuration,
   formatInt,
-  formatLatency,
   formatLfCost,
   formatTokens,
 } from './lf-format';
 import {
-  appAgentId,
   isGeneration,
   isToolObservation,
   traceUrl,
@@ -62,11 +62,16 @@ function useNow(intervalMs: number): number {
 }
 
 function sessionLabel(s: LfSession): string {
-  const agents = s.agents.length ? s.agents.join(', ') : s.rootNames.join(', ');
-  return `${s.sessionId} · ${formatClock(s.firstTime)} · ${s.nObservations} obs.${agents ? ` · ${agents}` : ''}`;
+  return `${s.sessionId}, ${formatClock(s.firstTime)}, ${s.nObservations} observations`;
 }
 
-export function LangfuseExplorer({ runId, className }: { runId?: string | null; className?: string }) {
+export function LangfuseExplorer({
+  runId,
+  className,
+}: {
+  runId?: string | null;
+  className?: string;
+}) {
   const project = useLangfuseProject();
   const sessionsQ = useLangfuseSessions();
   const refresh = useLangfuseRefresh();
@@ -76,7 +81,10 @@ export function LangfuseExplorer({ runId, className }: { runId?: string | null; 
   const [showTests, setShowTests] = useState(false);
   const [dimension, setDimension] = useState<LfMetricsDimension>('name');
 
-  const sessions = useMemo(() => (sessionsQ.data?.sessions ?? []).filter((s) => s.sessionId), [sessionsQ.data]);
+  const sessions = useMemo(
+    () => (sessionsQ.data?.sessions ?? []).filter((s) => s.sessionId),
+    [sessionsQ.data],
+  );
   const noSessionCount = sessionsQ.data?.sessions.find((s) => !s.sessionId)?.nObservations ?? 0;
   const runInLangfuse = Boolean(runId && sessions.some((s) => s.sessionId === runId));
   const defaultSession = runInLangfuse
@@ -84,7 +92,9 @@ export function LangfuseExplorer({ runId, className }: { runId?: string | null; 
     : (sessions.find((s) => s.kind === 'run')?.sessionId ?? sessions[0]?.sessionId ?? null);
   const sessionId = picked ?? defaultSession;
   const session = sessions.find((s) => s.sessionId === sessionId) ?? null;
-  const visibleSessions = sessions.filter((s) => showTests || s.kind === 'run' || s.sessionId === sessionId);
+  const visibleSessions = sessions.filter(
+    (s) => showTests || s.kind === 'run' || s.sessionId === sessionId,
+  );
 
   const obsQ = useLangfuseObservations(sessionId);
   const scoresQ = useLangfuseScores(sessionId);
@@ -98,13 +108,16 @@ export function LangfuseExplorer({ runId, className }: { runId?: string | null; 
   const traceUrlFor = useMemo(
     () =>
       projectId && baseUrl
-        ? (traceId: string, observationId?: string | null) => traceUrl(baseUrl, projectId, traceId, observationId ?? undefined)
+        ? (traceId: string, observationId?: string | null) =>
+            traceUrl(baseUrl, projectId, traceId, observationId ?? undefined)
         : undefined,
     [projectId, baseUrl],
   );
 
   const kpis = useMemo(() => {
-    const agentNames = [...new Set(observations.filter((o) => o.type === 'AGENT').map((o) => o.name))];
+    const agentNames = [
+      ...new Set(observations.filter((o) => o.type === 'AGENT').map((o) => o.name)),
+    ];
     let t0 = Infinity;
     let t1 = -Infinity;
     for (const o of observations) {
@@ -113,9 +126,6 @@ export function LangfuseExplorer({ runId, className }: { runId?: string | null; 
     }
     const totals = metricsName.data?.totals;
     const genRow = metricsType.data?.rows.find((r) => r.key === 'GENERATION');
-    const p95ByAgent = agentNames
-      .map((a) => ({ agent: a, p95: metricsName.data?.rows.find((r) => r.key === a)?.p95LatencyMs ?? null }))
-      .sort((a, b) => a.agent.localeCompare(b.agent));
     return {
       agentNames,
       cost: totals?.totalCost ?? observations.reduce((a, o) => a + (o.totalCost ?? 0), 0),
@@ -126,7 +136,6 @@ export function LangfuseExplorer({ runId, className }: { runId?: string | null; 
       duration: Number.isFinite(t0) && Number.isFinite(t1) ? t1 - t0 : 0,
       traces: obsQ.data?.traceIds.length ?? 0,
       errors: observations.filter((o) => o.level === 'ERROR').length,
-      p95ByAgent,
     };
   }, [observations, metricsName.data, metricsType.data, obsQ.data]);
 
@@ -137,9 +146,16 @@ export function LangfuseExplorer({ runId, className }: { runId?: string | null; 
   const stale = refreshFailed || (lastUpdate > 0 && now - lastUpdate > LANGFUSE_POLL_MS * 4);
 
   // ---- Global states ----
-  if (sessionsQ.isPending) return <LoadingState className={className} label="Lecture des sessions Langfuse…" />;
+  if (sessionsQ.isPending)
+    return <LoadingState className={className} label="Lecture des sessions Langfuse…" />;
   if (sessionsQ.isError && !sessionsQ.data) {
-    return <LangfuseQueryError className={className} error={sessionsQ.error} onRetry={() => sessionsQ.refetch()} />;
+    return (
+      <LangfuseQueryError
+        className={className}
+        error={sessionsQ.error}
+        onRetry={() => sessionsQ.refetch()}
+      />
+    );
   }
   if (!sessions.length) {
     return (
@@ -152,88 +168,101 @@ export function LangfuseExplorer({ runId, className }: { runId?: string | null; 
 
   return (
     <div className={cn('flex flex-col gap-4', className)}>
-      {/* Header */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Select value={sessionId ?? undefined} onValueChange={setPicked}>
-          <SelectTrigger className="max-w-[460px] min-w-[260px]" aria-label="Session Langfuse">
+          <SelectTrigger className="h-8 max-w-[420px] min-w-[240px]" aria-label="Session Langfuse">
             <SelectValue placeholder="Choisir une session" />
           </SelectTrigger>
           <SelectContent>
             {visibleSessions.map((s) => (
               <SelectItem key={s.sessionId} value={s.sessionId}>
                 <span className="truncate font-mono text-xs">{sessionLabel(s)}</span>
-                {s.kind === 'test' && (
-                  <Badge variant="outline" className="ml-1 text-[10px]">
-                    test
-                  </Badge>
-                )}
-                {s.sessionId === runId && (
-                  <Badge variant="secondary" className="ml-1 text-[10px]">
-                    exécution courante
-                  </Badge>
-                )}
+                {s.sessionId === runId ? (
+                  <span className="ml-1 text-xs text-muted-foreground">(exécution courante)</span>
+                ) : s.kind === 'test' ? (
+                  <span className="ml-1 text-xs text-muted-foreground">(test)</span>
+                ) : null}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
         <div className="flex items-center gap-1.5">
-          <Checkbox id="lf-show-tests" checked={showTests} onCheckedChange={(v) => setShowTests(v === true)} />
+          <Checkbox
+            id="lf-show-tests"
+            checked={showTests}
+            onCheckedChange={(v) => setShowTests(v === true)}
+          />
           <Label htmlFor="lf-show-tests" className="text-xs font-normal text-muted-foreground">
-            Sessions de test ({sessions.filter((s) => s.kind === 'test').length})
+            Afficher les sessions de test ({sessions.filter((s) => s.kind === 'test').length})
           </Label>
         </div>
-        {session?.kind === 'test' && (
-          <Badge variant="outline" className="gap-1 border-amber-400 text-amber-700 dark:text-amber-300">
-            <FlaskConicalIcon className="size-3" />
-            Session de test
-          </Badge>
-        )}
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <span className={cn('text-xs tabular-nums', stale ? 'text-amber-600' : 'text-muted-foreground')}>
-            Dernière mise à jour {lastUpdate ? `${formatClock(new Date(lastUpdate).toISOString())} (${formatAge(lastUpdate, now)})` : '—'}
+        <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+          <span
+            className={cn(
+              'text-xs tabular-nums',
+              stale ? 'text-destructive' : 'text-muted-foreground',
+            )}
+            title="Lu depuis l’API publique Langfuse, actualisé toutes les 15 s ; quelques minutes de retard possibles."
+          >
+            Mis à jour {lastUpdate ? formatAge(lastUpdate, now) : '—'}
           </span>
-          <Button variant="outline" size="sm" onClick={() => refresh()} disabled={fetching}>
-            <RefreshCwIcon className={cn(fetching && 'animate-spin')} />
-            Actualiser
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2"
+            onClick={() => refresh()}
+            disabled={fetching}
+          >
+            {fetching ? 'Actualisation…' : 'Actualiser'}
           </Button>
           {(session?.url ?? obsQ.data?.sessionUrl) && (
-            <Button asChild size="sm">
-              <a href={(session?.url ?? obsQ.data?.sessionUrl) as string} target="_blank" rel="noopener noreferrer">
-                <ExternalLinkIcon />
-                Ouvrir dans Langfuse
-              </a>
-            </Button>
+            <a
+              href={(session?.url ?? obsQ.data?.sessionUrl) as string}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium underline underline-offset-4 hover:text-signal focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              Ouvrir dans Langfuse
+            </a>
           )}
         </div>
       </div>
 
-      {/* Notices */}
-      <div className="flex flex-col gap-1.5 text-xs">
-        <p className="flex items-center gap-1.5 text-muted-foreground">
-          <InfoIcon className="size-3.5 shrink-0" />
-          Données lues en direct depuis l’API publique Langfuse Cloud : elles peuvent avoir quelques minutes de retard.
-          Actualisation automatique toutes les 15 s tant que l’onglet est ouvert.
-        </p>
-        {runId && !runInLangfuse && (
-          <p className="flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
-            <TriangleAlertIcon className="size-3.5 shrink-0" />
-            L’exécution <span className="font-mono">{runId}</span> n’est pas (encore) dans Langfuse
-            {sessionId ? <> : affichage de la session <span className="font-mono">{sessionId}</span>.</> : '.'}
-          </p>
-        )}
-        {stale && (
-          <p className="flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
-            <TriangleAlertIcon className="size-3.5 shrink-0" />
-            Données possiblement périmées : la dernière actualisation {refreshFailed ? 'a échoué' : 'date de plus d’une minute'}.
-          </p>
-        )}
-        {(obsQ.data?.truncated || sessionsQ.data?.truncated) && (
-          <p className="flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
-            <TriangleAlertIcon className="size-3.5 shrink-0" />
-            Résultat tronqué (plus de 20 000 observations) : ouvrez Langfuse pour la liste complète.
-          </p>
-        )}
-      </div>
+      {(session?.kind === 'test' ||
+        (runId && !runInLangfuse) ||
+        stale ||
+        obsQ.data?.truncated ||
+        sessionsQ.data?.truncated) && (
+        <div className="flex flex-col gap-1 text-sm">
+          {session?.kind === 'test' && (
+            <p className="text-muted-foreground">Session de test, pas une exécution réelle.</p>
+          )}
+          {runId && !runInLangfuse && (
+            <p className="text-muted-foreground">
+              L’exécution <span className="font-mono">{runId}</span> n’est pas encore dans Langfuse
+              {sessionId ? (
+                <>
+                  {' '}
+                  ; affichage de <span className="font-mono">{sessionId}</span>.
+                </>
+              ) : (
+                '.'
+              )}
+            </p>
+          )}
+          {stale && (
+            <p className="text-destructive">
+              Données peut-être périmées : la dernière actualisation{' '}
+              {refreshFailed ? 'a échoué' : 'date de plus d’une minute'}.
+            </p>
+          )}
+          {(obsQ.data?.truncated || sessionsQ.data?.truncated) && (
+            <p className="text-muted-foreground">
+              Résultat tronqué à 20 000 observations : la liste complète est dans Langfuse.
+            </p>
+          )}
+        </div>
+      )}
 
       {obsQ.isPending ? (
         <LoadingState label="Lecture des observations Langfuse…" />
@@ -243,44 +272,32 @@ export function LangfuseExplorer({ runId, className }: { runId?: string | null; 
         <LangfuseEmpty />
       ) : (
         <>
-          {/* KPIs */}
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-            <Kpi
-              label="Coût total"
+          <dl className="grid grid-cols-2 gap-x-10 gap-y-4 border-b pb-5 sm:flex sm:flex-wrap">
+            <Figure
+              label="Coût"
               value={formatLfCost(kpis.cost)}
-              hint={kpis.cost === 0 && kpis.tin + kpis.tout > 0 ? 'modèle non tarifé dans Langfuse' : undefined}
+              note={kpis.cost === 0 && kpis.tin + kpis.tout > 0 ? 'modèle non tarifé' : undefined}
+              lead
             />
-            <Kpi label="Tokens (entrée → sortie)" value={formatTokens(kpis.tin, kpis.tout)} />
-            <Kpi label="Appels Mistral" value={formatInt(kpis.generations)} hint="générations LLM" />
-            <Kpi label="Appels d’outils" value={formatInt(kpis.tools)} hint="tool.* et action.*" />
-            <Kpi label="Durée" value={formatDuration(kpis.duration)} hint={`${kpis.traces} trace${kpis.traces > 1 ? 's' : ''}`} />
-            <Kpi
-              label="Observations"
-              value={formatInt(observations.length)}
-              hint={kpis.errors ? `${kpis.errors} en erreur` : 'aucune erreur'}
+            <Figure label="Jetons entrée / sortie" value={formatTokens(kpis.tin, kpis.tout)} />
+            <Figure label="Appels Mistral" value={formatInt(kpis.generations)} />
+            <Figure
+              label="Durée"
+              value={formatDuration(kpis.duration)}
+              note={
+                kpis.errors
+                  ? `${kpis.errors} observation${kpis.errors > 1 ? 's' : ''} en erreur`
+                  : undefined
+              }
               warn={kpis.errors > 0}
             />
-          </div>
-
-          {kpis.p95ByAgent.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-muted-foreground">Latence p95 par agent</span>
-              {kpis.p95ByAgent.map(({ agent, p95 }) => (
-                <span key={agent} className="inline-flex items-center gap-1.5">
-                  <AgentBadge agent={appAgentId(agent) ?? agent} />
-                  <span className="text-xs font-medium tabular-nums">{formatLatency(p95)}</span>
-                </span>
-              ))}
-            </div>
-          )}
-
-          {scoresQ.data && scoresQ.data.scores.length > 0 && <LangfuseScoreChips scores={scoresQ.data.scores} />}
+          </dl>
 
           <Tabs defaultValue="tree">
             <TabsList>
               <TabsTrigger value="tree">Arbre</TabsTrigger>
-              <TabsTrigger value="timeline">Frise</TabsTrigger>
-              <TabsTrigger value="costs">Coûts &amp; latences</TabsTrigger>
+              <TabsTrigger value="timeline">Chronologie</TabsTrigger>
+              <TabsTrigger value="costs">Coûts et latences</TabsTrigger>
               <TabsTrigger value="scores">
                 Scores{scoresQ.data ? ` (${scoresQ.data.scores.length})` : ''}
               </TabsTrigger>
@@ -292,31 +309,32 @@ export function LangfuseExplorer({ runId, className }: { runId?: string | null; 
               <LangfuseTimeline observations={observations} />
             </TabsContent>
             <TabsContent value="costs">
-              <Card>
-                <CardContent className="flex flex-col gap-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium">Regrouper par</span>
-                    <ToggleGroup
-                      type="single"
-                      size="sm"
-                      variant="outline"
-                      value={dimension}
-                      onValueChange={(v) => v && setDimension(v as LfMetricsDimension)}
-                    >
-                      <ToggleGroupItem value="name">Nom</ToggleGroupItem>
-                      <ToggleGroupItem value="type">Type</ToggleGroupItem>
-                      <ToggleGroupItem value="model">Modèle</ToggleGroupItem>
-                    </ToggleGroup>
-                  </div>
-                  {metricsChart.isPending ? (
-                    <LoadingState rows={2} label="Lecture des métriques Langfuse…" />
-                  ) : metricsChart.isError && !metricsChart.data ? (
-                    <LangfuseQueryError error={metricsChart.error} onRetry={() => metricsChart.refetch()} />
-                  ) : metricsChart.data ? (
-                    <LangfuseCostChart metrics={metricsChart.data} agents={kpis.agentNames} />
-                  ) : null}
-                </CardContent>
-              </Card>
+              <div className="flex flex-col gap-3 pt-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm text-muted-foreground">Regrouper par</span>
+                  <ToggleGroup
+                    type="single"
+                    size="sm"
+                    variant="outline"
+                    value={dimension}
+                    onValueChange={(v) => v && setDimension(v as LfMetricsDimension)}
+                  >
+                    <ToggleGroupItem value="name">Nom</ToggleGroupItem>
+                    <ToggleGroupItem value="type">Type</ToggleGroupItem>
+                    <ToggleGroupItem value="model">Modèle</ToggleGroupItem>
+                  </ToggleGroup>
+                </div>
+                {metricsChart.isPending ? (
+                  <LoadingState rows={2} label="Lecture des métriques Langfuse…" />
+                ) : metricsChart.isError && !metricsChart.data ? (
+                  <LangfuseQueryError
+                    error={metricsChart.error}
+                    onRetry={() => metricsChart.refetch()}
+                  />
+                ) : metricsChart.data ? (
+                  <LangfuseCostChart metrics={metricsChart.data} agents={kpis.agentNames} />
+                ) : null}
+              </div>
             </TabsContent>
             <TabsContent value="scores">
               {scoresQ.isPending ? (
@@ -334,12 +352,28 @@ export function LangfuseExplorer({ runId, className }: { runId?: string | null; 
   );
 }
 
-function Kpi({ label, value, hint, warn }: { label: string; value: string; hint?: string; warn?: boolean }) {
+function Figure({
+  label,
+  value,
+  note,
+  lead,
+  warn,
+}: {
+  label: string;
+  value: string;
+  note?: string;
+  lead?: boolean;
+  warn?: boolean;
+}) {
   return (
-    <div className="rounded-lg border bg-muted/30 px-3 py-2">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="text-lg font-semibold tabular-nums">{value}</div>
-      {hint && <div className={cn('text-[11px]', warn ? 'text-red-600' : 'text-muted-foreground')}>{hint}</div>}
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className={cn('font-medium tabular-nums', lead ? 'text-3xl' : 'text-xl')}>{value}</dd>
+      {note && (
+        <dd className={cn('text-xs', warn ? 'text-destructive' : 'text-muted-foreground')}>
+          {note}
+        </dd>
+      )}
     </div>
   );
 }
