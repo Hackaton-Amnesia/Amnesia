@@ -13,7 +13,7 @@ from hack.backtest import metrics
 from hack.config import settings
 from hack.data import select_series
 from hack.forecast.batch import chunks, forecast_batch
-from hack.forecast.calendar import load_m5_calendar
+from hack.forecast.calendar import load_m5_calendar, load_prices, price_enabled
 from hack.forecast.model import load_model
 from hack.forecast.schema import init_schema
 from hack.forecast.signals import (
@@ -175,6 +175,50 @@ def _score_backtests(
     return summary, labels
 
 
+def _adjust_live(live: list[dict], daily: list[dict], scored: list) -> None:
+    """Corrections optionnelles (HACK_NAIVE_FALLBACK, HACK_CALIBRATE), désactivées par défaut.
+
+    Modifie en mémoire les prévisions live utilisées par les signaux ; la table
+    `forecasts`, déjà écrite, n'est pas réécrite.
+    """
+    from hack.forecast import adjust
+
+    log = logging.getLogger("hack.forecast")
+    if adjust.naive_fallback_enabled():
+        history = {g["series_id"]: np.asarray(g["value"], dtype=np.float64) for g in daily}
+        losers = set()
+        for context, actual, summary in scored:
+            hist = np.asarray(context["value"], dtype=np.float64)
+            got = metrics(actual, summary["median"], hist, SEASON_DAYS)["mase"]
+            naive_path = np.resize(hist[-SEASON_DAYS:], len(actual))
+            naive = metrics(actual, naive_path, hist, SEASON_DAYS)["mase"]
+            if adjust.naive_wins(got, naive):
+                losers.add(context["series_id"])
+        for item in live:
+            if item["series_id"] in losers and item["series_id"] in history:
+                q, med = adjust.naive_fallback(
+                    item["quantiles"], item["median"], history[item["series_id"]], SEASON_DAYS
+                )
+                item.update(quantiles=q, median=med, q90=q[:, item["levels"].index(0.9)])
+                log.info("%s : %s", item["series_id"], adjust.FALLBACK_NAME)
+    if adjust.calibrate_enabled() and scored:
+        levels = list(scored[0][2]["levels"])
+        factors = adjust.calibration_by_category(
+            [c.get("cat_id", "") for c, _, _ in scored],
+            [a for _, a, _ in scored],
+            [s["quantiles"] for _, _, s in scored],
+            levels,
+        )
+        log.info("HACK_CALIBRATE : k par catégorie %s", factors)
+        for item in live:
+            k = factors.get(item.get("cat_id", ""))
+            if k is None:
+                continue
+            lv = list(item["levels"])
+            q = adjust.scale_quantiles(item["quantiles"], lv.index(0.5), k)
+            item.update(quantiles=q, q90=q[:, lv.index(0.9)])
+
+
 def _signals(
     run_id: str,
     as_of: date,
@@ -256,6 +300,8 @@ def _demand(
     calendar = load_m5_calendar()
 
     daily = _groups(_select(states, as_of, top_n, "D"))
+    # Prix optionnel (HACK_PRICE_COVARIATE=1) : une requête, jours <= as_of.
+    prices = load_prices(daily, as_of) if price_enabled() else None
     forecast_started = time.perf_counter()
     live = _forecast_all(
         daily,
@@ -268,6 +314,7 @@ def _demand(
         freq="D",
         prefixes=LIVE_DAILY_PREFIXES,
         calendar=calendar,
+        prices=prices,
     )
     forecast_s = time.perf_counter() - forecast_started
 
@@ -290,6 +337,7 @@ def _demand(
         purpose="backtest",
         freq="D",
         calendar=calendar,
+        prices=prices,
     )
     by_id = {item["series_id"]: item for item in backcast}
     scored = [
@@ -298,6 +346,7 @@ def _demand(
         if context["series_id"] in by_id
     ]
     backtest, labels = _score_backtests(run_id, model_name, scored)
+    _adjust_live(live, daily, scored)  # sans effet si les deux variables sont absentes
     counts = _signals(run_id, as_of, live, labels)
 
     weekly = _groups(_select(states, as_of, top_n, "W"))
@@ -311,6 +360,7 @@ def _demand(
         purpose="live",
         freq="7D",
         calendar=calendar,
+        prices=prices,
     )
 
     result = {

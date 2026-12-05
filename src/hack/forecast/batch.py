@@ -59,6 +59,7 @@ def forecast_batch(
     freq: str,
     prefixes: tuple[int, ...] = (),
     calendar=None,
+    prices=None,
 ) -> list[dict]:
     """Un appel Timestral pour `groups`. Écrit `forecasts`. Renvoie un résumé par série.
 
@@ -70,7 +71,9 @@ def forecast_batch(
     if not groups:
         return []
     matrix = _matrix([np.asarray(g["value"], dtype=np.float64) for g in groups])
-    known = known_covariates(groups, horizon, freq, calendar)
+    # Prix en 4e canal seulement si `prices` est fourni (HACK_PRICE_COVARIATE=1).
+    with_price = prices is not None
+    known = known_covariates(groups, horizon, freq, calendar, prices, with_price=with_price)
     predict = getattr(model, "forecast", model)
     forecast = predict(matrix, prediction_length=horizon, known_covariates=known)
     quantiles, levels = _quantiles(forecast, horizon)

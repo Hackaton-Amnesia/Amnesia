@@ -9,6 +9,8 @@ quotidiens de la semaine, SNAP compris. Une somme dépasserait 1 et Timestral
 ne traiterait plus le canal comme un indicateur.
 """
 
+import os
+
 import numpy as np
 import pandas as pd
 from pandas.tseries.holiday import USFederalHolidayCalendar
@@ -103,11 +105,20 @@ def known_covariates(
     horizon: int,
     freq: str,
     calendar: pd.DataFrame | None,
+    prices: pd.DataFrame | None = None,
+    with_price: bool = False,
 ) -> np.ndarray:
-    """`(B, 3, T+H)` aligné comme la matrice de ventes : les séries courtes sont à droite."""
+    """`(B, 3, T+H)` aligné comme la matrice de ventes : les séries courtes sont à droite.
+
+    Avec `with_price=True`, un quatrième canal, `(B, 4, T+H)` : prix relatif (voir
+    `_price_channel`). Par défaut, sortie identique à la version sans prix.
+    """
     lengths = [len(np.asarray(group["value"])) for group in groups]
     width = max(lengths) if lengths else 0
-    out = np.zeros((len(groups), len(CHANNELS), width + horizon), dtype=np.float64)
+    n_channels = len(CHANNELS) + (1 if with_price else 0)
+    out = np.zeros((len(groups), n_channels, width + horizon), dtype=np.float64)
+    if with_price:
+        out[:, len(CHANNELS), :] = 1.0
     weekly = freq not in {"D", "1D"}
     step = "7D" if weekly else "D"
     spans: list[pd.Timestamp] = []
@@ -138,6 +149,87 @@ def known_covariates(
             context = _daily_channels(pd.DatetimeIndex(ts), state, calendar, holidays)
             ahead = _daily_channels(pd.DatetimeIndex(future), state, calendar, holidays)
         pad = width - context.shape[1]
-        out[i, :, pad : pad + context.shape[1]] = context
-        out[i, :, width:] = ahead
+        out[i, : len(CHANNELS), pad : pad + context.shape[1]] = context
+        out[i, : len(CHANNELS), width:] = ahead
+        if with_price:
+            ts_index = pd.DatetimeIndex(ts)
+            out[i, len(CHANNELS), pad:] = _price_channel(prices, group, ts_index, horizon)
     return out
+
+
+# --- Prix en covariable connue, désactivé par défaut (HACK_PRICE_COVARIATE=1) ---
+
+
+def price_enabled() -> bool:
+    """Vrai si `HACK_PRICE_COVARIATE=1`. Sinon la chaîne garde ses trois canaux."""
+    return os.environ.get("HACK_PRICE_COVARIATE", "").strip() == "1"
+
+
+def load_prices(groups: list[dict], as_of) -> pd.DataFrame | None:
+    """Prix quotidiens `(store_id, item_id, date, sell_price)` en UNE requête pour `groups`.
+
+    Seuls les jours `date <= as_of` sont lus : aucun prix postérieur à la date du run.
+    None si la table manque ou en cas d'erreur (le canal vaut alors 1.0).
+    """
+    pairs = sorted({(str(g.get("store_id")), str(g.get("item_id"))) for g in groups})
+    if not pairs:
+        return None
+    try:
+        frame = db.client().query_df(
+            "SELECT p.store_id AS store_id, p.item_id AS item_id, c.date AS date,"
+            " p.sell_price AS sell_price"
+            f" FROM {db.T}.m5_prices AS p"
+            f" INNER JOIN {db.T}.m5_calendar AS c ON c.wm_yr_wk = p.wm_yr_wk"
+            " WHERE c.date <= {as_of:Date}"
+            " AND (p.store_id, p.item_id) IN {pairs:Array(Tuple(String, String))}",
+            parameters={"as_of": as_of, "pairs": pairs},
+        )
+    except Exception:  # noqa: BLE001 - sans prix, le canal reste à 1.0
+        return None
+    if frame.empty:
+        return None
+    return frame
+
+
+def _price_series(prices: pd.DataFrame | None, group: dict) -> pd.Series:
+    """Prix quotidien de la série, indexé par date naïve, trié. Vide si inconnu."""
+    if prices is None or prices.empty:
+        return pd.Series(dtype=np.float64)
+    mask = (prices["store_id"].astype(str) == str(group.get("store_id"))) & (
+        prices["item_id"].astype(str) == str(group.get("item_id"))
+    )
+    part = prices.loc[mask]
+    if part.empty:
+        return pd.Series(dtype=np.float64)
+    out = pd.Series(part["sell_price"].to_numpy(dtype=np.float64), index=_naive(part["date"]))
+    return out[~out.index.duplicated(keep="last")].sort_index()
+
+
+def _price_channel(
+    prices: pd.DataFrame | None,
+    group: dict,
+    ts: pd.DatetimeIndex,
+    horizon: int,
+) -> np.ndarray:
+    """`(len(ts) + horizon,)` : prix / prix moyen de l'historique, reporté vers l'avant.
+
+    Coupure au dernier pas de l'historique de la série : le futur reçoit le dernier
+    prix connu, jamais un prix lu après. Prix manquant → 1.0. Au pas hebdomadaire,
+    chaque pas prend le prix du dernier jour de la semaine.
+    """
+    width = len(ts) + horizon
+    series = _price_series(prices, group).dropna()
+    days = _naive(ts)
+    if series.empty or len(days) == 0:
+        return np.ones(width, dtype=np.float64)
+    cutoff = days[-1]
+    series = series[series.index <= cutoff]
+    if series.empty:
+        return np.ones(width, dtype=np.float64)
+    mean = float(series.mean())
+    if not np.isfinite(mean) or mean <= 0:
+        return np.ones(width, dtype=np.float64)
+    daily = series.reindex(pd.date_range(series.index[0], cutoff, freq="D")).ffill()
+    hist = (daily.reindex(days) / mean).fillna(1.0).to_numpy(dtype=np.float64)
+    last = float(series.iloc[-1]) / mean
+    return np.concatenate([hist, np.full(horizon, last)])
