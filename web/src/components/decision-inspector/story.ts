@@ -4,7 +4,7 @@
 import { formatDuration } from '@/components/agents/format';
 import { computeBacktestMetrics } from '@/components/charts/backtest-metrics';
 import { shortItemName, shortStore } from '@/components/decisions/decision-card';
-import { decidedQty } from '@/components/decisions/decision-utils';
+import { decidedQty, serviceLevel } from '@/components/decisions/decision-utils';
 import { formatQty } from '@/components/shared/qty-range';
 import {
   ACTION_STATUS_LABELS,
@@ -88,7 +88,10 @@ export function surplusOf(i: DeptItem | undefined): number | null {
 
 export function buildHeadline(a: Action): string {
   const p = a.payload;
-  const qty = `${q(p.qty_median)} unités (${q(p.qty_q90)} au q90)`;
+  const sl = serviceLevel(a);
+  const qty = sl
+    ? `${q(p.qty_median)} unités (${q(p.qty_q90)} au q90, ${q(sl.qty)} à ${sl.pct} % de service)`
+    : `${q(p.qty_median)} unités (${q(p.qty_q90)} au q90)`;
   if (a.kind === 'transfer')
     return `Transférer ${qty} de ${itemLabel(p.item_id)} de ${L(a.payload.from_store)} vers ${L(a.payload.to_store)}`;
   if (a.kind === 'order')

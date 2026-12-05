@@ -28,6 +28,7 @@ import {
   actionState,
   decidedQty,
   decisionBlocker,
+  serviceLevel,
   sortActions,
 } from './decision-utils';
 import { useDecide } from './use-decide';
@@ -169,6 +170,7 @@ export function DecisionCard({
           />
           <ReliabilityBadge reliability={action.payload.reliability} />
         </div>
+        <ServiceLevelLine action={action} />
         {action.payload.reason && (
           <p className="text-xs leading-relaxed text-muted-foreground">
             {withItemNames(action.payload.reason)}
@@ -265,5 +267,17 @@ export function ActionList({
         />
       ))}
     </div>
+  );
+}
+
+/** « 3 298 unités à 98 % de service » for an order that carries one; nothing otherwise. */
+function ServiceLevelLine({ action }: { action: Action }) {
+  const sl = serviceLevel(action);
+  if (!sl) return null;
+  return (
+    <p className="num text-xs text-muted-foreground">
+      <span className="font-semibold text-foreground">{formatQty(sl.qty)}</span> unités à {sl.pct} %
+      de service : quantité signée par « Approuver ».
+    </p>
   );
 }

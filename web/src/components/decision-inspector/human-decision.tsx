@@ -8,7 +8,7 @@
 import { CheckIcon, Loader2Icon, PencilIcon, XIcon } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
-import { decidedQty, decisionBlocker } from '@/components/decisions/decision-utils';
+import { decidedQty, decisionBlocker, serviceLevel } from '@/components/decisions/decision-utils';
 import { useDecide } from '@/components/decisions/use-decide';
 import { formatQty } from '@/components/shared/qty-range';
 import { Button } from '@/components/ui/button';
@@ -43,6 +43,7 @@ export function HumanDecisionBlock({
   const [editing, setEditing] = useState(false);
   const [qtyText, setQtyText] = useState(String(action.payload.qty_median));
   const p = action.payload;
+  const sl = serviceLevel(action);
   const blocker = decisionBlocker(action, run);
   const busy = pendingActionId === action.action_id;
   const disabled = !!blocker || busy;
@@ -87,7 +88,11 @@ export function HumanDecisionBlock({
         <span className="text-xs text-muted-foreground">
           {h.by ? `par ${h.by}` : 'signataire non fourni par l’API'}
           {h.at ? ` · ${dateFmt.format(new Date(h.at))}` : ''}
-          {action.decision === 'approve' && signed === p.qty_q90 ? ' · approuvée au q90' : ''}
+          {action.decision === 'approve' && sl && signed === sl.qty
+            ? ` · approuvée au niveau de service (${sl.pct} %)`
+            : action.decision === 'approve' && signed === p.qty_q90
+              ? ' · approuvée au q90'
+              : ''}
           {action.decision === 'edit' || action.qty_final
             ? ' · quantité modifiée par l’humain'
             : ''}
@@ -139,14 +144,18 @@ export function HumanDecisionBlock({
           )}
           <p className="num text-xs text-muted-foreground">
             Proposition de l’agent : {formatQty(p.qty_median)} (médiane) · {formatQty(p.qty_q90)}{' '}
-            (q90).
+            (q90){sl ? ` · ${formatQty(sl.qty)} (${sl.pct} % de service)` : ''}.
           </p>
         </form>
       ) : (
         <div
           className="grid grid-cols-3 gap-2"
           title={`L’agent ne fait que proposer. Une action approuvée est exécutée dans un bac à sable.${
-            IS_MOCK ? '' : ' Sur l’API réelle, « Approuver » signe la quantité q90.'
+            IS_MOCK
+              ? ''
+              : sl
+                ? ` Sur l’API réelle, « Approuver » signe ${formatQty(sl.qty)} unités, la quantité à ${sl.pct} % de service.`
+                : ' Sur l’API réelle, « Approuver » signe la quantité q90.'
           }`}
         >
           <Button

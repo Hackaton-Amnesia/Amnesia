@@ -96,6 +96,14 @@ export function sortActions(actions: Action[]): Action[] {
   );
 }
 
+/** Service level of an order (level in %, units), null for transfers and orders without one. */
+export function serviceLevel(a: Action): { pct: number; qty: number } | null {
+  if (a.payload.kind !== 'order') return null;
+  const { service_level: level, qty_service_level: qty } = a.payload;
+  if (level == null || qty == null) return null;
+  return { pct: Math.round(level * 100), qty };
+}
+
 /** Quantity the human signed off (real API: q90 on approve, qty on edit), null if none. */
 export function decidedQty(a: Action): number | null {
   return a.qty_decided ?? a.qty_final ?? null;

@@ -22,7 +22,13 @@ import type { Action, Run, StateId } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 import { shortItemName, shortStore } from './decision-card';
-import { actionState, actionTarget, decisionBlocker, sortActions } from './decision-utils';
+import {
+  actionState,
+  actionTarget,
+  decisionBlocker,
+  serviceLevel,
+  sortActions,
+} from './decision-utils';
 import { useDecide } from './use-decide';
 
 /** Days before stockout at the receiving store for this item, from the run's alerts. */
@@ -90,6 +96,7 @@ export function PendingDecisionRow({
   const blocker = decisionBlocker(action, run);
   const busy = pendingActionId === action.action_id;
   const p = action.payload;
+  const sl = serviceLevel(action);
   const from = action.kind === 'transfer' ? shortStore(action.payload.from_store) : 'Fournisseur';
   const days = stockoutDays(action, run);
 
@@ -138,6 +145,15 @@ export function PendingDecisionRow({
             {formatQty(p.qty_q90)}
             <span className="text-muted-foreground"> q90</span>
           </span>
+          {sl && (
+            <>
+              <span className="text-muted-foreground">·</span>
+              <span className="num whitespace-nowrap" title="Quantité signée par « Approuver »">
+                <span className="font-semibold">{formatQty(sl.qty)}</span>
+                <span className="text-muted-foreground"> à {sl.pct} % de service</span>
+              </span>
+            </>
+          )}
           {days !== null && (
             <>
               <span className="text-muted-foreground">·</span>

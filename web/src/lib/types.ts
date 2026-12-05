@@ -53,6 +53,10 @@ export interface OrderPayload {
   forecast_id: string;
   reliability: Reliability;
   proposed_by: string; // "supervisor"
+  /** Target service level of the category (0.98 = 98 %), set by the supervisor. */
+  service_level?: number | null;
+  /** Units at that service level; what a plain approval signs (real API). */
+  qty_service_level?: number | null;
 }
 
 export type ActionPayload = TransferPayload | OrderPayload;
