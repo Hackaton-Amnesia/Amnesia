@@ -1,0 +1,142 @@
+/* Map view (/carte): Leaflet overrides + decision-route animations. */
+
+.carte-map {
+  font-family: var(--font-sans), system-ui, sans-serif;
+  background: #e8edf2;
+}
+.carte-offline .carte-map {
+  background: #f4f6f9;
+}
+.carte-dark .carte-map {
+  background: #1b2130;
+}
+.carte-dark .carte-map .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.88)
+    saturate(0.6);
+}
+
+/* Pending routes: dashes flow in the direction of the move (offset = pattern length). */
+@keyframes carte-dash-24 {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+@keyframes carte-dash-16 {
+  to {
+    stroke-dashoffset: -16;
+  }
+}
+.carte-flow-24 {
+  animation:
+    carte-appear 0.6s ease-out,
+    carte-dash-24 0.9s linear infinite;
+}
+.carte-flow-16 {
+  animation:
+    carte-appear 0.6s ease-out,
+    carte-dash-16 0.75s linear infinite;
+}
+
+/* A route that just appeared during the replay. */
+@keyframes carte-appear {
+  from {
+    opacity: 0;
+    stroke-width: 22px;
+  }
+}
+.carte-appear {
+  animation: carte-appear 0.6s ease-out;
+}
+
+/* Alert halo on stores (pulsing red ring). */
+.carte-pulse {
+  pointer-events: none;
+}
+.carte-pulse span {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: rgba(220, 38, 38, 0.35);
+  border: 2px solid rgba(220, 38, 38, 0.8);
+  animation: carte-pulse 1.8s ease-out infinite;
+}
+.carte-pulse span + span {
+  animation-delay: 0.9s;
+}
+@keyframes carte-pulse {
+  0% {
+    transform: scale(0.45);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+/* Arrowheads and moving dots. */
+.carte-arrow {
+  pointer-events: none;
+}
+.carte-arrow svg {
+  display: block;
+  filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.9));
+}
+
+/* Distribution centres: square markers. */
+.carte-dc {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: #0f172a;
+  color: #fff;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+/* Tooltips: store labels, route labels. */
+.leaflet-tooltip.carte-store-label {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(15, 23, 42, 0.15);
+  border-radius: 6px;
+  padding: 1px 6px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+  font-size: 13px;
+  line-height: 1.35;
+  color: #0f172a;
+}
+.leaflet-tooltip.carte-store-label::before {
+  display: none;
+}
+.leaflet-tooltip.carte-route-label {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  pointer-events: auto;
+}
+.leaflet-tooltip.carte-route-label::before {
+  display: none;
+}
+.leaflet-tooltip.carte-hover {
+  max-width: 340px;
+  white-space: normal;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+.carte-map .leaflet-popup-content-wrapper {
+  border-radius: 10px;
+}
+.carte-map .leaflet-popup-content {
+  margin: 12px 14px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.carte-map .leaflet-control-attribution {
+  font-size: 11px;
+}

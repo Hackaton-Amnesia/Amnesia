@@ -47,6 +47,36 @@ curl -X POST localhost:8000/actions/<action_id>/decision \
 - Une action approuvée finit à `executed_sandbox` : rien ne part dans le monde réel.
 - Erreurs : `404` identifiant inconnu, `409` action déjà décidée ou `qty` manquant, `422` corps invalide.
 
+## Les vues pour l'interface
+
+Six routes en plus, aux formes proposées par le lot web (`docs/api-graphe.md`). Elles tournent sur les deux moteurs.
+
+| Méthode | Route | Ce qu'elle renvoie |
+|---|---|---|
+| GET | `/runs/{id}/graph?state=&dept_id=` | `nodes` (un par État, un par magasin, les fournisseurs) et `edges` (une par action). Chaque magasin porte son stock et sa demande |
+| GET | `/runs/{id}/stores/{store}?dept_id=` | les 7 rayons du magasin (stock, demande, écart, jours avant rupture, fiabilité) et ses flux entrants et sortants |
+| GET | `/runs/{id}/stores/{store}/depts/{dept}` | les produits du rayon ; `series_id` sert à appeler `/forecast` |
+| GET | `/runs/{id}/agents` | un appel par étape d'agent : modèle, durée, tokens, coût, lien Langfuse de l'étape |
+| POST | `/runs/{id}/agents/{agent}/rerun` `{model}` | factice : l'appel recalculé sur l'autre modèle. Moteur réel : `501` (voir plus bas) |
+| GET | `/runs/{id}/trace-graph` | l'arbre de la trace. `source` vaut `langfuse` (agents, appels au modèle, appels d'outils, lien profond par nœud) ou `timeline` si Langfuse ne répond pas |
+
+### Ce qui est connu et ce qui ne l'est pas
+
+Chaque bloc de chiffres porte deux drapeaux, à afficher tels quels (« — » quand c'est faux) :
+
+| Drapeau | Vrai quand |
+|---|---|
+| `stock_known` | le stock vient des bases par magasin (`store_*`, vues `hq.v_*`) quand elles existent, sinon de `hackathon.inventory`. Dans les deux cas c'est un stock **simulé**. `GET /health` dit laquelle sert : `stock_source` = `HqKpis` ou `InventoryKpis` |
+| `demand_known` | la demande vient de Timestral, par la table `signals` de la chaîne de prévision |
+
+Sur le moteur réel, tant que la chaîne de prévision n'est pas branchée : **stock connu, demande inconnue** (`demand_median`, `demand_q90` et les écarts valent 0, `demand_known` faux). Aucune demande n'est inventée.
+
+`timeline[]` porte aussi, par étape, `model` et `langfuse_url`.
+
+**Relance d'un agent sur le moteur réel** : pas disponible. `hack.llm.chat` prend son modèle dans `MISTRAL_LARGE_MODEL` pour tout le processus ; choisir un modèle par appel demande d'y ajouter un paramètre.
+
+**Contrôle d'étape** : une décision sur une action qui n'est pas à l'étape en cours renvoie `409`.
+
 ## Le moteur réel
 
 ```bash

@@ -1,0 +1,313 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Coral (deal 1/3, seed operations-dashboard-stock-control-ed36·1d4e5d42·2026-12-05·r0) · redesign: full
+ * nav: kept shell (sidebar grouped Piloter / Magasins / Agents, breadcrumb bar, ⌘K) · signature: the decision (agent proposes in ink, the human signs; one coral mark for the signed state) · states: loading, empty, error, full
+ * axes: light/grotesk-sans/warm · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 · weakest: V, an app shell keeps its sidebar; varied it by turning KPI tiles into one hairline stat row and cards into ruled lists */
+/* Theme: Mistral (PR #24) mapped onto the Hallmark tokens · faces: Inter (body) + Space Mono (labels, ids), self-hosted through next/font so the demo runs offline */
+/* Hallmark · answered F6 · figures use tabular-nums in the body face; ids and code use Space Mono, the theme's outlier */
+
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-body);
+  --font-mono: var(--font-outlier);
+  --font-heading: var(--font-display);
+  --color-paper-2: var(--paper-2);
+  --color-paper-3: var(--paper-3);
+  --color-rule-2: var(--rule-2);
+  --color-signal: var(--signal);
+  --color-signal-strong: var(--signal-strong);
+  --color-board: var(--board);
+  --color-board-foreground: var(--board-foreground);
+  --color-need: var(--need);
+  --color-surplus: var(--surplus);
+  --color-balanced: var(--balanced);
+  --color-agent-supervisor: var(--agent-supervisor);
+  --color-agent-chain: var(--agent-chain);
+  --color-agent-timestral: var(--agent-timestral);
+  --color-agent-dept: var(--agent-dept);
+  --color-map-water: var(--map-water);
+  --color-map-land: var(--map-land);
+  --color-map-night: var(--map-night);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-state-ca: var(--state-ca);
+  --color-state-tx: var(--state-tx);
+  --color-state-wi: var(--state-wi);
+  --color-reliable: var(--reliable);
+  --color-watch: var(--watch);
+  --color-unreliable: var(--unreliable);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* Tokens. Every colour and face in the app resolves here.
+ * Thème Mistral (PR #24) sur la structure Hallmark : couleurs relevées sur mistral.ai le 5 décembre
+ * 2026 : fond blanc cassé, encre presque noire, gris neutres, et les cinq couleurs du logo
+ * (--brand-1 … --brand-5). L'orange de marque ne sert qu'à l'identité (repère de marque, bouton
+ * principal, focus, tout ce qui vient de Timestral). Les états (fiable / à surveiller / pas fiable)
+ * gardent leurs propres couleurs, pour ne jamais confondre la marque avec une alerte.
+ * The shadcn variable names are kept so every ui/* component follows. */
+:root {
+  color-scheme: light;
+
+  /* Mistral logo colours */
+  --brand-1: #ffaf01;
+  --brand-2: #ff8204;
+  --brand-3: #fa500f;
+  --brand-4: #e51300;
+  --brand-5: #c4001d;
+  --brand: var(--brand-3);
+  --brand-foreground: #101013; /* 6,4:1 sur l'orange */
+
+  /* Primitives */
+  --color-paper: #fafaf4;
+  --color-paper-2: #f1f1f3;
+  --color-paper-3: #e8e8e4;
+  --color-cotton: #ffffff;
+  --color-ink: #101013;
+  --color-ink-2: #27272b;
+  --color-muted: #5f5f6a; /* 6:1 sur le fond */
+  --color-rule: #e3e3de;
+  --color-rule-2: #d6d6d1;
+  --color-field: #c9c9c3;
+  --color-accent: var(--brand-3);
+  --color-accent-2: #b93a09; /* orange assombri, lisible en texte */
+  --color-accent-ink: #101013;
+  --color-focus: var(--brand-3);
+  --color-board: #101013;
+  --color-board-type: #fafaf4;
+
+  /* Faces (next/font variables set on <html>): Inter + Space Mono, the free faces of mistral.ai */
+  --font-display: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-display);
+  --font-outlier: var(--font-space-mono), ui-monospace, monospace;
+
+  /* Scale */
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-long: 420ms;
+  --container: 1440px;
+
+  /* shadcn roles */
+  --background: var(--color-paper);
+  --foreground: var(--color-ink);
+  --card: var(--color-cotton);
+  --card-foreground: var(--color-ink);
+  --popover: var(--color-cotton);
+  --popover-foreground: var(--color-ink);
+  /* Action = encre. Lisible partout, y compris en lien (text-primary). Le seul bouton orange
+     (« Lancer une exécution ») utilise bg-brand explicitement. */
+  --primary: var(--color-board);
+  --primary-foreground: var(--color-board-type);
+  --secondary: var(--color-paper-2);
+  --secondary-foreground: #1a1a1e;
+  --muted: var(--color-paper-2);
+  --muted-foreground: var(--color-muted);
+  --accent: var(--color-paper-2);
+  --accent-foreground: #1a1a1e;
+  --destructive: #c4001d;
+  --border: var(--color-rule);
+  --input: var(--color-rule-2);
+  --ring: rgb(250 80 15 / 55%);
+  --paper-2: var(--color-paper-2);
+  --paper-3: var(--color-paper-3);
+  --rule-2: var(--color-rule-2);
+  --signal: var(--color-accent);
+  --signal-strong: var(--color-accent-2);
+  --board: var(--color-board);
+  --board-foreground: var(--color-board-type);
+
+  /* Fiabilité, décisions, signal magasin (jamais l'orange de marque) */
+  --reliable: #15803d;
+  --watch: #b45309;
+  --unreliable: #c4001d;
+  --need: var(--unreliable);
+  --surplus: #1d4ed8;
+  --balanced: #71717a;
+
+  /* États : hors des tons chauds. Miroirs hexadécimaux dans lib/constants.ts */
+  --state-ca: #2563eb;
+  --state-tx: #7c3aed;
+  --state-wi: #0d9488;
+
+  /* Agents (identity only, small badges and trace nodes). Timestral = orange de marque. */
+  --agent-supervisor: var(--color-ink-2);
+  --agent-chain: #52525b;
+  --agent-timestral: var(--color-accent-2);
+  --agent-dept: #be185d;
+
+  /* Charts: chart-1 = prévision Timestral (orange de marque), chart-2..4 = États, chart-5 = historique */
+  --chart-1: var(--brand-3);
+  --chart-2: var(--state-ca);
+  --chart-3: var(--state-tx);
+  --chart-4: var(--state-wi);
+  --chart-5: var(--color-muted);
+
+  /* Map backgrounds */
+  --map-water: #e6eaee;
+  --map-land: var(--color-paper);
+  --map-night: #18181b;
+
+  --radius: 0.375rem;
+
+  /* Barre latérale sombre, comme le site de Mistral : le contenu clair se détache dessus. */
+  --sidebar: #101013;
+  --sidebar-foreground: #fafaf4;
+  --sidebar-primary: var(--brand-3);
+  --sidebar-primary-foreground: #101013;
+  --sidebar-accent: #27272b;
+  --sidebar-accent-foreground: #fafaf4;
+  --sidebar-border: #27272b;
+  --sidebar-ring: var(--brand-2);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body {
+    overflow-x: clip;
+  }
+  html {
+    font-family: var(--font-body);
+    font-size: 16px;
+    scrollbar-color: var(--color-rule-2) var(--color-paper);
+  }
+  body {
+    @apply bg-background text-foreground;
+    line-height: 1.55;
+    caret-color: var(--color-accent-2);
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-synthesis: none;
+    overflow-wrap: break-word;
+    min-width: 0;
+    text-wrap: balance;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--color-accent) 28%, transparent);
+    color: var(--color-ink);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  code,
+  kbd,
+  .font-mono {
+    font-family: var(--font-outlier);
+  }
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Jargon terms (<Term>): dotted underline, help cursor. In a layer so utilities can override. */
+@layer components {
+  .term {
+    text-decoration-line: underline;
+    text-decoration-style: dotted;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 3px;
+    text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+    cursor: help;
+  }
+  .term:hover {
+    text-decoration-color: var(--color-accent-2);
+  }
+}
+
+/* Reduced motion: no flowing dashes, pulses or zoom animations anywhere. */
+@media (prefers-reduced-motion: reduce) {
+  *:not(.keep-motion),
+  *:not(.keep-motion)::before,
+  *:not(.keep-motion)::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* React Flow v13 uses light-dark(): follow the app theme, not the OS. */
+.react-flow {
+  color-scheme: light;
+  --xy-background-pattern-color: var(--color-rule);
+}
+
+/* Petit libellé en capitales, en Space Mono : la signature typographique du site de Mistral. */
+.eyebrow {
+  font-family: var(--font-outlier);
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Les cinq couleurs du logo, en blocs nets (pas de dégradé fondu) : filet de marque en tête de page. */
+.brand-strip {
+  height: 3px;
+  flex-shrink: 0;
+  background: linear-gradient(
+    90deg,
+    var(--brand-1) 0 20%,
+    var(--brand-2) 20% 40%,
+    var(--brand-3) 40% 60%,
+    var(--brand-4) 60% 80%,
+    var(--brand-5) 80% 100%
+  );
+}

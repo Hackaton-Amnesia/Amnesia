@@ -94,6 +94,8 @@ class TimelineStep(BaseModel):
     tokens_out: int = 0
     cost_usd: float = 0.0
     summary: str = ""
+    model: str = ""  # model that ran this step, when one did
+    langfuse_url: str | None = None  # deep link to this step in the Langfuse trace
 
 
 class BacktestSummary(BaseModel):

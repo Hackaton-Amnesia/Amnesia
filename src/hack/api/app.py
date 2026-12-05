@@ -11,6 +11,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
+from hack.api import views
 from hack.api.mock import MockEngine
 from hack.api.models import Action, DecisionIn, Forecast, Run, RunCreate, RunCreated, RunSummary
 
@@ -25,10 +26,16 @@ def engine() -> Any:
         return MockEngine()
     if name == "real":
         from hack.api.engine import RealEngine
+        from hack.api.kpis import HqKpis, InventoryKpis, SignalsKpis
         from hack.api.ports import Ports
         from hack.api.store import ClickHouseStore
 
-        return RealEngine(ClickHouseStore(), Ports())
+        store, ports = ClickHouseStore(), Ports()
+        if ports.stages["forecast"] == "real":
+            ports.kpis = SignalsKpis()  # stock and Timestral demand, as the pipeline computed them
+        else:  # stock only: the per-store databases when they exist, else hackathon.inventory
+            ports.kpis = HqKpis() if HqKpis.available() else InventoryKpis()
+        return RealEngine(store, ports)
     raise RuntimeError(f"HACK_ENGINE={name}: expected 'mock' or 'real'")
 
 
@@ -46,6 +53,7 @@ def health() -> dict:
         "ok": True,
         "engine": eng.name,
         "stages": getattr(getattr(eng, "ports", None), "stages", None),
+        "stock_source": type(eng.kpis).__name__,
     }
 
 
@@ -106,3 +114,52 @@ def decide(action_id: str, body: DecisionIn) -> Action:
         raise HTTPException(404, f"unknown action: {action_id}") from None
     except ValueError as err:
         raise HTTPException(409, str(err)) from None
+
+
+# ---------- views for the web UI (docs/api-graphe.md) ----------
+
+STATES = ("CA", "TX", "WI")
+
+
+@app.get("/runs/{run_id}/graph")
+def flow_graph(run_id: str, state: str | None = None, dept_id: str | None = None) -> dict:
+    """Stores, state hubs, supplier and one edge per action, with stock and demand per store."""
+    if state is not None and state not in STATES:
+        raise HTTPException(422, "state must be CA, TX or WI")
+    return views.flow_graph(_run_or_404(run_id), engine().kpis, state, dept_id)
+
+
+@app.get("/runs/{run_id}/stores/{store_id}")
+def store_summary(run_id: str, store_id: str, dept_id: str | None = None) -> dict:
+    if store_id.split("_")[0] not in STATES:
+        raise HTTPException(404, f"unknown store: {store_id}")
+    return views.store_summary(_run_or_404(run_id), engine().kpis, store_id, dept_id)
+
+
+@app.get("/runs/{run_id}/stores/{store_id}/depts/{dept_id}")
+def dept_items(run_id: str, store_id: str, dept_id: str) -> dict:
+    if store_id.split("_")[0] not in STATES:
+        raise HTTPException(404, f"unknown store: {store_id}")
+    return views.dept_items(_run_or_404(run_id), engine().kpis, store_id, dept_id)
+
+
+@app.get("/runs/{run_id}/agents")
+def agent_calls(run_id: str) -> list[dict]:
+    return views.agent_calls(_run_or_404(run_id), engine().usage(run_id))
+
+
+@app.post("/runs/{run_id}/agents/{agent}/rerun")
+def rerun_agent(run_id: str, agent: str, body: dict) -> dict:
+    _run_or_404(run_id)
+    try:
+        return engine().rerun(run_id, agent, str(body.get("model", "")))
+    except StopIteration:
+        raise HTTPException(404, f"unknown agent: {agent}") from None
+    except NotImplementedError as err:
+        raise HTTPException(501, str(err)) from None
+
+
+@app.get("/runs/{run_id}/trace-graph")
+def trace_graph(run_id: str) -> dict:
+    """The Langfuse tree of the run (agents, model calls, tool calls) with deep links."""
+    return engine().trace_graph(_run_or_404(run_id))

@@ -5,5 +5,41 @@ __pycache__/
 data/
 .DS_Store
 
-# lot data : le paquet Python, pas des données
+# --- Harnais (BuildRunnerFr/harness-claude-2) ---
+.env.*
+!.env.example
+.claude/settings.local.json
+.clickhouse/
+journal/*
+!journal/.gitignore
+captures/
+# Données M5 / Kaggle : jamais redistribuées (règles Kaggle)
+data/
+dataset/
+datasets/
+submissions/
+soumissions/
+*.parquet
+*.arrow
+*.feather
+*.npy
+*.npz
+*.pkl
+*.pickle
+*.pt
+*.pth
+*.safetensors
+*.faiss
+*.log
+# Python
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+# Web
+node_modules/
+.next/
+.vercel/
+build/
+dist/
+# lot data : le paquet Python, pas des données (après les règles data/)
 !src/hack/data/

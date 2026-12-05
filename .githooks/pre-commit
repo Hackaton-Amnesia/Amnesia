@@ -1,0 +1,37 @@
+#!/bin/sh
+# Crochet git (pour tout le monde, avec ou sans Claude Code) :
+# 1) jamais de .env dans un commit ; 2) jamais de données (M5/Kaggle ne se redistribue pas) ni de gros fichier ;
+# 3) jamais de code hors d'une branche lot/.
+fichiers=$(git diff --cached --name-only --diff-filter=ACMR)
+if echo "$fichiers" | grep -E '(^|/)\.env($|\.)' | grep -v '\.example$' >/dev/null; then
+  echo "pre-commit : un fichier .env est dans le commit. Retire-le : git restore --staged .env" >&2
+  exit 1
+fi
+donnees=$(echo "$fichiers" | grep -iE '(^|/)(data|dataset|datasets|submissions|soumissions)/|\.(parquet|npy|npz|pkl|pickle|pt|pth|safetensors|faiss|feather|arrow)$')
+if [ -n "$donnees" ]; then
+  echo "pre-commit : données ou modèle dans le commit (les données M5 (Kaggle) ne se redistribuent pas, AGENTS.md §7) :" >&2
+  echo "$donnees" >&2
+  echo "Retire-les : git restore --staged <fichier>. Les données vivent dans data/ (ignoré par git)." >&2
+  exit 1
+fi
+gros=$(echo "$fichiers" | while IFS= read -r f; do
+  [ -z "$f" ] && continue
+  s=$(git cat-file -s ":$f" 2>/dev/null || echo 0)
+  [ "$s" -gt 2000000 ] && echo "$f ($s octets)"
+done)
+if [ -n "$gros" ]; then
+  echo "pre-commit : fichier de plus de 2 Mo (donnée générée, soumission CSV, vidéo ?) :" >&2
+  echo "$gros" >&2
+  echo "Les données générées ne sont jamais commitées. Retire-les : git restore --staged <fichier>." >&2
+  exit 1
+fi
+# Tout ce qui n'est pas un fichier du harnais est du code (même liste que LIBRE dans tools/lot.mjs).
+branche=$(git branch --show-current)
+code=$(echo "$fichiers" | grep -vE '^(\.claude|tools|docs|kickoff|reports|demo|journal|captures|brand|\.github|\.githooks)/|^[^/]+\.md$|^(\.gitignore|\.gitattributes|\.env\.example|LICENSE)$|^$')
+if [ "$branche" = "main" ] && [ -n "$code" ]; then
+  echo "pre-commit : du code sur main :" >&2
+  echo "$code" | head -5 >&2
+  echo "Tout passe par un ticket et une branche lot/<nom> (git switch -c lot/<nom>)." >&2
+  exit 1
+fi
+exit 0

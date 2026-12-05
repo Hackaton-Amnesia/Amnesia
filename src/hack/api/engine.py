@@ -62,11 +62,43 @@ class Tracer:
 class RealEngine:
     name = "real"
 
+    @property
+    def kpis(self) -> Any:
+        return self.ports.kpis
+
+    def usage(self, run_id: str) -> dict[str, dict]:
+        return self.store.usage_by_agent(run_id)
+
+    def trace_graph(self, run: Run) -> dict:
+        """The real Langfuse tree when it can be read, else the timeline."""
+        from hack.api import views
+
+        cached = self._traces.get(run.run_id)
+        if cached:
+            return cached
+        try:
+            observations = views.fetch_observations(run.trace_id)
+        except Exception as err:  # noqa: BLE001 - Langfuse being slow must not break the page
+            log.warning("trace %s not readable from Langfuse: %s", run.trace_id, err)
+            observations = []
+        if not observations:
+            return views.timeline_trace(run)
+        graph = views.langfuse_trace(run, observations)
+        if run.status in ("done", "failed"):
+            self._traces[run.run_id] = graph
+        return graph
+
+    def rerun(self, run_id: str, agent: str, model: str) -> dict:
+        raise NotImplementedError(
+            "relance indisponible sur le moteur réel : le modèle se règle par MISTRAL_LARGE_MODEL"
+        )
+
     def __init__(
         self, store: Any, ports: Ports, tracer: Tracer | None = None, inline: bool = False
     ):
         self.store, self.ports, self.tracer, self.inline = store, ports, tracer or Tracer(), inline
         self._runs: dict[str, Run] = {}
+        self._traces: dict[str, dict] = {}
         self._lock = threading.RLock()
         self._pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="run")
         self._agents = ThreadPoolExecutor(max_workers=3, thread_name_prefix="agent")
@@ -112,6 +144,9 @@ class RealEngine:
     def decide(self, action_id: str, body: DecisionIn) -> Action:
         current = self.store.get_action(action_id)  # KeyError -> 404
         run = self._runs[current.run_id]
+        expected = f"awaiting_{current.stage}_approval"
+        if current.status == "pending" and run.status != expected:
+            raise ValueError(f"action not open for decision: run is {run.status}, not {expected}")
         with self._lock:
             action = self.store.decide(action_id, decision=body.decision, by=body.by, qty=body.qty)
             self.tracer.score(
@@ -135,6 +170,7 @@ class RealEngine:
     def _forecast_then_states(self, run: Run) -> None:
         states = list(run.states)
         step = self._open_step(run, "forecast", "forecast_pipeline")
+        self.ports.kpis.prepare(run.as_of)
         with self.tracer.span(
             run, "forecast", input={"as_of": str(run.as_of), "states": states}
         ) as span:
@@ -144,7 +180,7 @@ class RealEngine:
         if out.backtest:
             self.tracer.score(run, "mase", out.backtest.mase)
             self.tracer.score(run, "coverage_80", out.backtest.coverage_80)
-        self._close_step(run, step.step, out.summary)
+        self._close_step(run, step.step, out.summary, span)
 
         run.status = "state_planning"
         self._save(run)
@@ -156,7 +192,7 @@ class RealEngine:
             ) as span:
                 report = self.ports.state(run.run_id, state, run.as_of, self.store)
                 span.update(output=report.model_dump())
-            self._close_step(run, steps[state].step, report.summary)
+            self._close_step(run, steps[state].step, report.summary, span)
             return report
 
         reports = [one(s) for s in states] if self.inline else list(self._agents.map(one, states))
@@ -184,7 +220,7 @@ class RealEngine:
             report = self.ports.supervisor(run.run_id, list(run.states), self.store)
             span.update(output=report.model_dump())
         run.supervisor = report
-        self._close_step(run, step.step, report.summary)
+        self._close_step(run, step.step, report.summary, span)
         self._refresh(run)
         if self._all_decided(run, "supervisor"):
             run.status = "done"
@@ -217,6 +253,7 @@ class RealEngine:
             used = usage.get(step.agent)
             if used:
                 step.tokens_in, step.tokens_out = used["tokens_in"], used["tokens_out"]
+                step.model = used["model"]
                 step.cost_usd = cost_usd(used["model"], step.tokens_in, step.tokens_out) or 0.0
                 total += step.cost_usd
         run.cost_usd, run.updated_at = round(total, 6), _now()
@@ -236,10 +273,13 @@ class RealEngine:
             run.timeline.append(entry)
         return entry
 
-    def _close_step(self, run: Run, step: str, summary: str = "") -> None:
+    def _close_step(self, run: Run, step: str, summary: str = "", span: Any = None) -> None:
+        span_id = getattr(span, "id", None)
         for entry in run.timeline:
             if entry.step == step and entry.status != "done":
                 entry.status = "done"
+                if span_id and run.langfuse_trace_url:
+                    entry.langfuse_url = f"{run.langfuse_trace_url}?observation={span_id}"
                 entry.duration_ms = int((_now() - entry.started_at).total_seconds() * 1000)
                 entry.summary = summary or entry.summary
 
