@@ -8,7 +8,7 @@ import pytest
 
 from hack import db
 from hack.config import ROOT, settings
-from hack.data.inventory import day_bounds
+from hack.data.inventory import COVER_BANDS, cover_sql, day_bounds
 
 START = date(2016, 1, 1)
 DAYS = 120
@@ -120,7 +120,8 @@ def test_build_inventory_is_synthetic_and_reproducible(ch):
     assert n == len(ITEMS) * len(STORES)
     inv = q("SELECT * FROM {T}.inventory FINAL WHERE as_of = {d:Date}", d=AS_OF)
     assert set(inv.source) == {"synthetic"}
-    assert inv.cover_days.between(3, 45).all()
+    in_a_band = sum(inv.cover_days.between(lo, hi) for _, lo, hi in COVER_BANDS)
+    assert (in_a_band == 1).all()  # chaque couverture tombe dans une tranche, et une seule
     assert inv.cover_days.nunique() > 3  # les couvertures varient : ruptures et excédents
 
     # on_hand = ventes moyennes des 28 jours finissant à AS_OF × couverture (le futur ignoré)
@@ -139,6 +140,32 @@ def test_build_inventory_is_synthetic_and_reproducible(ch):
         inv.sort_values(key).on_hand.reset_index(drop=True),
         again.sort_values(key).on_hand.reset_index(drop=True),
     )
+
+    # Le tirage dépend de la date : une semaine plus tôt, les couvertures ne sont pas les mêmes.
+    earlier = AS_OF - timedelta(days=7)
+    assert build_inventory(earlier) == n
+    before = q("SELECT * FROM {T}.inventory FINAL WHERE as_of = {d:Date}", d=earlier)
+    assert (
+        inv.sort_values(key).cover_days.to_numpy() != before.sort_values(key).cover_days.to_numpy()
+    ).any()
+
+
+def test_cover_bands_keep_stockouts_a_minority(ch):
+    # Sur 100 000 tirages, les parts suivent COVER_BANDS : 15 % de ruptures, pas la moitié.
+    draws = q(
+        f"SELECT {cover_sql()} AS cover FROM "
+        "(SELECT cityHash64(toString(number), toDate('2016-04-24'), 42) AS h FROM numbers(100000))"
+    ).cover
+    for share, lo, hi in COVER_BANDS:
+        assert draws.between(lo, hi).mean() == pytest.approx(share / 100, abs=0.01)
+    assert (draws < 28).mean() < 0.2
+
+
+def test_cover_sql_rejects_bad_bands():
+    with pytest.raises(ValueError):
+        cover_sql(((50, 3, 21), (40, 28, 42)))  # parts qui ne font pas 100
+    with pytest.raises(ValueError):
+        cover_sql(((100, 30, 20),))  # min > max
 
 
 @pytest.mark.parametrize("level", ["item", "dept"])

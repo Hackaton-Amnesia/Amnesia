@@ -45,10 +45,20 @@ M5 ne contient pas de stock. On en génère un, marqué `source = 'synthetic'`, 
 Règle retenue (lot `data`, `hack.data.build_inventory(as_of)`, calculée entièrement en SQL) :
 
 - stock à `as_of` = ventes moyennes des **28 jours finissant à `as_of`** × **jours de couverture** ;
-- jours de couverture tirés **entre 3 et 45** par produit × magasin : `3 + cityHash64(series_id, 42) % 43`. La graine `42` est fixe : le même `as_of` donne toujours le même stock ;
+- jours de couverture tirés par produit × magasin **× date** avec `h = cityHash64(series_id, as_of, 42)`. La graine `42` est fixe : le même `as_of` donne toujours le même stock, un autre `as_of` donne un autre tirage ;
+- `h % 100` choisit une tranche (`COVER_BANDS` dans `hack/data/inventory.py`), `intDiv(h, 100)` la position dans la tranche :
+
+| Part des produits × magasins | Couverture | Ce que ça donne sur l'horizon de 28 jours |
+|---|---|---|
+| 15 % | 3 à 21 jours | rupture à venir : un besoin |
+| 65 % | 28 à 42 jours | stock sain, qui couvre l'horizon de peu |
+| 20 % | 56 à 90 jours | excédent net, 2 à 3 fois l'horizon |
+
 - arrondi à l'unité supérieure ; colonne `cover_days` gardée dans `inventory` pour l'expliquer.
 
-Sur l'horizon de 28 jours, une couverture de 3 à 27 jours donne un besoin (rupture avant la fin), une couverture de 29 à 45 jours un excédent : la démo contient les deux, et deux magasins d'un même État tirent des couvertures différentes pour un même produit, ce qui crée des transferts possibles.
+Pourquoi ces tranches : une enseigne n'a pas la moitié de son catalogue en rupture. Les ruptures restent une minorité ; la tranche saine est juste au-dessus de l'horizon, donc c'est la prévision (une hausse attendue, un q90 large) qui décide si un produit bascule en besoin, pas le tirage. Deux magasins d'un même État tirent des couvertures indépendantes pour un même produit, ce qui crée des transferts possibles : un besoin trouve un excédent dans le même État environ une fois sur trois (deux autres magasins) à une fois sur deux (trois autres magasins) ; le reste part en commande fournisseur.
+
+Limites à connaître : un produit sans vente sur les 28 jours a un stock de 0 (il n'entre pas dans le `top_n` de `select_series`, donc il ne produit pas de signal). Aucun stock ne couvre 13 semaines : sur l'horizon de 91 jours, l'écart se lit comme une quantité à commander, pas comme une alerte de rupture.
 
 ## 2 bis. Ce que le lot `data` expose
 
