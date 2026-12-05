@@ -106,7 +106,7 @@ def test_unknown_stock_is_flagged_not_invented(client):
 def test_langfuse_observations_become_a_tree_with_agents_and_costs(client):
     run = engine().get_run("demo")
     obs = [
-        {"id": "a", "type": "AGENT", "name": "state_agent_TX", "startTime": "2026-12-05T12:00:00.000Z",
+        {"id": "a", "type": "AGENT", "name": "state_TX", "startTime": "2026-12-05T12:00:00.000Z",
          "endTime": "2026-12-05T12:00:05.000Z"},
         {"id": "g", "type": "GENERATION", "name": "mistral.chat", "parentObservationId": "a",
          "startTime": "2026-12-05T12:00:01.000Z", "endTime": "2026-12-05T12:00:03.500Z",

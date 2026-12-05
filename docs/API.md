@@ -77,6 +77,22 @@ Sur le moteur réel, tant que la chaîne de prévision n'est pas branchée : **s
 
 **Contrôle d'étape** : une décision sur une action qui n'est pas à l'étape en cours renvoie `409`.
 
+## Parler à l'orchestrateur
+
+```bash
+curl -X POST localhost:8000/runs/<run_id>/chat -H 'content-type: application/json' \
+  -d '{"message": "Où en est le Texas ?", "history": [], "by": "Maria"}'
+```
+
+Réponse : `{reply, steps[], model, tokens_in, tokens_out, cost_usd, duration_ms}`. `steps` liste les outils que l'orchestrateur a lus pour répondre.
+
+- Il répond par Mistral (clé `MISTRAL_API_KEY`), avec huit outils **en lecture seule** sur l'exécution : état, alertes, actions, appels d'agents, stock par magasin, rayons, produits, prévision d'un produit.
+- **Il ne décide rien** : il n'a aucun outil pour approuver, modifier ou refuser. Les décisions restent sur `POST /actions/{id}/decision`.
+- `history` : les tours précédents (`{role: "user" | "assistant", content}`), les 8 derniers sont gardés.
+- Chaque question est tracée dans Langfuse sous la trace de l'exécution (étape `chat`), avec ses tokens et son coût.
+- `HACK_CHAT_MODEL` choisit le modèle de la conversation. Mesuré le 5 décembre : `mistral-small-latest` répond en 3 s pour 0,001 $ ; `mistral-large-4` réfléchit d'abord et répond en 20 s pour 0,015 $.
+- Erreurs : `404` exécution inconnue, `422` message vide, `503` clé Mistral absente, `502` l'agent n'a pas abouti.
+
 ## Le moteur réel
 
 ```bash
