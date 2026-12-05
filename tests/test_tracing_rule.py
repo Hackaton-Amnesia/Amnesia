@@ -48,3 +48,17 @@ def test_the_model_entry_points_are_langfuse_observations():
         assert _observed(FORECAST / name, fn), (
             f"hack/forecast/{name} : {fn} n'est plus décoré @observe"
         )
+
+
+def test_the_tests_send_nothing_to_langfuse():
+    """Le projet Langfuse est celui que le jury ouvre : les tests n'y écrivent pas.
+
+    Le client est unique par processus. S'il est créé actif avant `tests/conftest.py` (par un
+    fichier que pytest ramasse hors de `tests/`), tous les tests tracent pour de bon.
+    """
+    from hack.tracing import langfuse
+
+    assert langfuse._tracing_enabled is False, (
+        "client Langfuse actif pendant les tests : quelque chose importe hack.tracing avant "
+        "tests/conftest.py (voir [tool.pytest.ini_options] dans pyproject.toml)"
+    )
