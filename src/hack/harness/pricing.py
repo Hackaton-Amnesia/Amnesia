@@ -27,3 +27,21 @@ def cost_usd(model: str, tokens_in: int, tokens_out: int) -> float | None:
         return None
     price_in, price_out = table[match]
     return round((tokens_in * price_in + tokens_out * price_out) / 1_000_000, 6)
+
+
+def cost_details(model: str, tokens_in: int, tokens_out: int) -> dict[str, float] | None:
+    """Détail entrée / sortie / total en USD, au format `cost_details` de Langfuse.
+
+    None quand le modèle n'a pas de prix connu. Le total est celui de `cost_usd` : Langfuse
+    affiche le même chiffre que l'application.
+    """
+    total = cost_usd(model, tokens_in, tokens_out)
+    if total is None:
+        return None
+    table = prices()
+    price_in, price_out = table[max((k for k in table if model.startswith(k)), key=len)]
+    return {
+        "input": round(tokens_in * price_in / 1_000_000, 9),
+        "output": round(tokens_out * price_out / 1_000_000, 9),
+        "total": total,
+    }
