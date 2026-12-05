@@ -1,9 +1,16 @@
 'use client';
 
 // Adapted from the shadcn `dashboard-01` block (app-sidebar + nav-main).
-// Nav: Logistique · Carte · Graphe · Magasins (10 stores grouped by state) · Agents.
+// Nav: Logistique · Carte · Graphe · Magasins (10 stores grouped by state) · Agents · Orchestrateur.
 
-import { BotIcon, MapIcon, NetworkIcon, StoreIcon, WorkflowIcon } from 'lucide-react';
+import {
+  BotIcon,
+  MapIcon,
+  MessagesSquareIcon,
+  NetworkIcon,
+  StoreIcon,
+  WorkflowIcon,
+} from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type * as React from 'react';
@@ -138,6 +145,18 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
                   <Link href={hrefWithRun('/agents')}>
                     <BotIcon />
                     <span>Agents</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  tooltip="Orchestrateur"
+                  isActive={pathname.startsWith('/orchestrateur')}
+                >
+                  <Link href={hrefWithRun('/orchestrateur')}>
+                    <MessagesSquareIcon />
+                    <span>Orchestrateur</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
