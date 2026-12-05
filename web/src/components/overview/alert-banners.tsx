@@ -5,6 +5,7 @@ import { ChevronRightIcon, SirenIcon, TrendingUpIcon, TriangleAlertIcon } from '
 import { ReliabilityBadge, StateBadge } from '@/components/shared/badges';
 import type { Alert, StateId } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { withItemNames } from '@/lib/item-names';
 
 const SEVERITY_CLASSES: Record<Alert['severity'], string> = {
   high: 'border-unreliable/50 bg-unreliable/10 hover:bg-unreliable/15',
@@ -43,7 +44,12 @@ export function AlertBanners({
       {rest.length > 0 && (
         <div className="grid gap-2 md:grid-cols-2">
           {rest.map((a) => (
-            <AlertBanner key={a.alert_id} alert={a} active={activeState === a.state_id} onSelect={onSelect} />
+            <AlertBanner
+              key={a.alert_id}
+              alert={a}
+              active={activeState === a.state_id}
+              onSelect={onSelect}
+            />
           ))}
         </div>
       )}
@@ -80,10 +86,17 @@ function AlertBanner({
       )}
       title="Filtrer le graphe sur cet État"
     >
-      <Icon className={cn('shrink-0', big ? 'size-7' : 'size-5', SEVERITY_ICON_CLASSES[alert.severity])} />
+      <Icon
+        className={cn('shrink-0', big ? 'size-7' : 'size-5', SEVERITY_ICON_CLASSES[alert.severity])}
+      />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className={cn('font-semibold first-letter:uppercase', big ? 'text-lg md:text-xl' : 'text-sm')}>
-          {alert.message}
+        <span
+          className={cn(
+            'font-semibold first-letter:uppercase',
+            big ? 'text-lg md:text-xl' : 'text-sm',
+          )}
+        >
+          {withItemNames(alert.message)}
         </span>
         <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           <StateBadge state={alert.state_id} full />

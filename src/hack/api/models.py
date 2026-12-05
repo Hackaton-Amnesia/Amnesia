@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 RunStatus = Literal[
     "forecasting",
@@ -48,7 +48,9 @@ class Need(BaseModel):
 class Action(BaseModel):
     action_id: str
     run_id: str
-    kind: Literal["transfer", "order"]
+    # "briefing": the supervisor's note to the human (lot agents). Read and acknowledged like a
+    # decision; it carries no quantity and draws no flow.
+    kind: Literal["transfer", "order", "briefing"]
     stage: Literal["state", "supervisor"]
     state_id: str
     item_id: str
@@ -68,9 +70,12 @@ class Action(BaseModel):
     decision: Decision | None = None
     decided_by: str = ""
     decided_at: datetime | None = None
+    payload: dict = {}  # everything the agent wrote, including fields this API does not know yet
 
 
 class StateReport(BaseModel):
+    model_config = ConfigDict(extra="allow")  # the agents lot may add fields: pass them through
+
     state: str
     summary: str
     alerts: list[Alert] = []
@@ -79,6 +84,8 @@ class StateReport(BaseModel):
 
 
 class SupervisorReport(BaseModel):
+    model_config = ConfigDict(extra="allow")  # briefing, ruptures_acceptees, budget...
+
     summary: str
     orders: list[str] = []  # action ids
     notes: str = ""

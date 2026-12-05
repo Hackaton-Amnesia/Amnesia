@@ -20,9 +20,14 @@ import type { ForecastHorizon, ForecastResponse, Reliability } from '@/lib/types
 
 import { computeBacktestMetrics } from './backtest-metrics';
 import { FanChart } from './fan-chart';
+import { withItemNames } from '@/lib/item-names';
 
 const dec = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
-const pct = new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: 0, signDisplay: 'exceptZero' });
+const pct = new Intl.NumberFormat('fr-FR', {
+  style: 'percent',
+  maximumFractionDigits: 0,
+  signDisplay: 'exceptZero',
+});
 
 function Metric({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
@@ -34,22 +39,49 @@ function Metric({ label, value, hint }: { label: string; value: string; hint?: s
   );
 }
 
-export function BacktestSummary({ data, reliability }: { data: ForecastResponse; reliability?: Reliability }) {
+export function BacktestSummary({
+  data,
+  reliability,
+}: {
+  data: ForecastResponse;
+  reliability?: Reliability;
+}) {
   const m = computeBacktestMetrics(data);
-  if (!m) return <p className="text-sm text-muted-foreground">Pas de fenêtre de backtest pour cette série.</p>;
+  if (!m)
+    return (
+      <p className="text-sm text-muted-foreground">Pas de fenêtre de backtest pour cette série.</p>
+    );
   return (
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Metric
           label="Erreur face au naïf (MASE)"
           value={m.mase !== null ? dec.format(m.mase) : '—'}
-          hint={m.mase === null ? 'non calculable' : m.mase < 1 ? 'meilleur que le naïf 7 j' : 'pire que le naïf 7 j'}
+          hint={
+            m.mase === null
+              ? 'non calculable'
+              : m.mase < 1
+                ? 'meilleur que le naïf 7 j'
+                : 'pire que le naïf 7 j'
+          }
         />
-        <Metric label="Erreur moyenne" value={`${dec.format(m.mae)} u/j`} hint="écart absolu moyen par jour" />
+        <Metric
+          label="Erreur moyenne"
+          value={`${dec.format(m.mae)} u/j`}
+          hint="écart absolu moyen par jour"
+        />
         <Metric
           label="Biais"
           value={m.bias !== null ? pct.format(m.bias) : '—'}
-          hint={m.bias === null ? undefined : m.bias > 0 ? 'le modèle surestime' : m.bias < 0 ? 'le modèle sous-estime' : 'sans biais'}
+          hint={
+            m.bias === null
+              ? undefined
+              : m.bias > 0
+                ? 'le modèle surestime'
+                : m.bias < 0
+                  ? 'le modèle sous-estime'
+                  : 'sans biais'
+          }
         />
         <Metric
           label={`Total sur ${m.nDays} jours`}
@@ -58,8 +90,10 @@ export function BacktestSummary({ data, reliability }: { data: ForecastResponse;
         />
       </div>
       <p className="text-xs text-muted-foreground">
-        Backtest : la prévision a été refaite sans voir les {m.nDays} derniers jours, puis comparée aux ventes réelles.
-        {reliability && ' Le verdict de fiabilité vient de la chaîne de prévision (MASE et couverture q10–q90).'}
+        Backtest : la prévision a été refaite sans voir les {m.nDays} derniers jours, puis comparée
+        aux ventes réelles.
+        {reliability &&
+          ' Le verdict de fiabilité vient de la chaîne de prévision (MASE et couverture q10–q90).'}
       </p>
     </div>
   );
@@ -71,8 +105,8 @@ export function UnreliableNotice({ className }: { className?: string }) {
       <CircleAlertIcon />
       <AlertTitle>Prévision pas fiable — l’agent reste prudent</AlertTitle>
       <AlertDescription>
-        Sur la fenêtre de backtest, le modèle se trompe trop ou sa fourchette ne couvre pas les ventes réelles. Aucun
-        transfert agressif n’est proposé sur ce produit.
+        Sur la fenêtre de backtest, le modèle se trompe trop ou sa fourchette ne couvre pas les
+        ventes réelles. Aucun transfert agressif n’est proposé sur ce produit.
       </AlertDescription>
     </Alert>
   );
@@ -108,7 +142,7 @@ export function ForecastSheet({
       <SheetContent side="right" className="w-full overflow-y-auto data-[side=right]:sm:max-w-4xl">
         <SheetHeader>
           <SheetTitle className="num flex flex-wrap items-center gap-2 text-xl">
-            {title ?? seriesId ?? 'Prévision'}
+            {title ?? (seriesId ? withItemNames(seriesId) : 'Prévision')}
             {reliability && <ReliabilityBadge reliability={reliability} />}
           </SheetTitle>
           <SheetDescription>

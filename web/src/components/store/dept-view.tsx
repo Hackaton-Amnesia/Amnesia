@@ -9,7 +9,11 @@ import { useMemo, useState } from 'react';
 import { ForecastSheet } from '@/components/charts/forecast-sheet';
 import { useRunContext } from '@/components/providers/run-context';
 import { ReliabilityBadge, StateBadge } from '@/components/shared/badges';
-import { dataTableColumnHelper, DataTable, type DataTableColumn } from '@/components/shared/data-table';
+import {
+  dataTableColumnHelper,
+  DataTable,
+  type DataTableColumn,
+} from '@/components/shared/data-table';
 import { formatQty } from '@/components/shared/qty-range';
 import { EmptyState, ErrorState, LoadingState } from '@/components/shared/states';
 import {
@@ -22,10 +26,12 @@ import {
 } from '@/components/ui/breadcrumb';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useDeptItems } from '@/hooks/queries';
-import { deptLabel, stateOfStore } from '@/lib/constants';
+import { stateOfStore } from '@/lib/constants';
 import type { DeptItem } from '@/lib/types';
 
 import { DaysToStockout, DemandCell, isAtRisk, SignalKindBadge } from './cells';
+import { ItemName } from '@/components/shared/item-name';
+import { deptName, itemLabel } from '@/lib/item-names';
 
 const col = dataTableColumnHelper<DeptItem>();
 
@@ -37,7 +43,7 @@ const itemColumns: DataTableColumn<DeptItem>[] = [
     header: 'Produit',
     cell: ({ row }) => (
       <span className="flex flex-col gap-0.5">
-        <span className="num font-medium">{row.original.item_id}</span>
+        <ItemName id={row.original.item_id} className="font-medium" />
         {row.original.reliability === 'unreliable' && (
           <span className="inline-flex items-center gap-1 text-xs font-medium text-unreliable">
             <CircleAlertIcon className="size-3.5" />
@@ -51,7 +57,9 @@ const itemColumns: DataTableColumn<DeptItem>[] = [
     header: 'Stock',
     cell: ({ row }) =>
       row.original.stock_known === false ? (
-        <span className="text-muted-foreground" title="Pas encore fourni par l’API">—</span>
+        <span className="text-muted-foreground" title="Pas encore fourni par l’API">
+          —
+        </span>
       ) : (
         <span className="num font-semibold">{formatQty(row.original.on_hand)}</span>
       ),
@@ -60,7 +68,9 @@ const itemColumns: DataTableColumn<DeptItem>[] = [
     header: 'Demande 28 j (médiane · q90)',
     cell: ({ row }) =>
       row.original.stock_known === false ? (
-        <span className="text-muted-foreground" title="Pas encore fourni par l’API">—</span>
+        <span className="text-muted-foreground" title="Pas encore fourni par l’API">
+          —
+        </span>
       ) : (
         <DemandCell median={row.original.demand_median} q90={row.original.demand_q90} />
       ),
@@ -112,14 +122,14 @@ export function DeptView({ storeId, deptId }: { storeId: string; deptId: string 
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
-            <BreadcrumbPage>Rayon {deptLabel(deptId)}</BreadcrumbPage>
+            <BreadcrumbPage>Rayon {deptName(deptId)}</BreadcrumbPage>
           </BreadcrumbItem>
         </BreadcrumbList>
       </Breadcrumb>
 
       <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-3xl font-semibold tracking-tight">Rayon {deptLabel(deptId)}</h1>
+          <h1 className="text-3xl font-semibold tracking-tight">Rayon {deptName(deptId)}</h1>
           <span className="num text-lg text-muted-foreground">
             {deptId} · {storeId}
           </span>
@@ -127,7 +137,8 @@ export function DeptView({ storeId, deptId }: { storeId: string; deptId: string 
         </div>
         {items.data && (
           <p className="num text-muted-foreground">
-            {stats.n} produits · {stats.need} en besoin · {stats.surplus} en excédent · {stats.soon} ruptures avant 14 j
+            {stats.n} produits · {stats.need} en besoin · {stats.surplus} en excédent · {stats.soon}{' '}
+            ruptures avant 14 j
             {stats.unreliable > 0 && (
               <span className="font-medium text-unreliable"> · {stats.unreliable} pas fiables</span>
             )}
@@ -139,21 +150,31 @@ export function DeptView({ storeId, deptId }: { storeId: string; deptId: string 
         <CardHeader>
           <CardTitle>Produits du rayon</CardTitle>
           <CardDescription>
-            Stock simulé contre demande prévue sur 28 jours. Cliquez sur un produit pour voir sa courbe en éventail et
-            son backtest.
+            Stock simulé contre demande prévue sur 28 jours. Cliquez sur un produit pour voir sa
+            courbe en éventail et son backtest.
           </CardDescription>
         </CardHeader>
         <CardContent>
           {runError ? (
             <ErrorState title="Impossible de charger l’exécution" error={runError} />
           ) : !runId && !runLoading ? (
-            <EmptyState title="Aucune exécution" description="Lancez une exécution pour voir les prévisions." />
+            <EmptyState
+              title="Aucune exécution"
+              description="Lancez une exécution pour voir les prévisions."
+            />
           ) : items.isLoading || !runId ? (
             <LoadingState label="Chargement des produits…" rows={4} />
           ) : items.error ? (
-            <ErrorState title="Impossible de charger le rayon" error={items.error} onRetry={() => items.refetch()} />
+            <ErrorState
+              title="Impossible de charger le rayon"
+              error={items.error}
+              onRetry={() => items.refetch()}
+            />
           ) : !items.data || items.data.items.length === 0 ? (
-            <EmptyState title="Aucun produit" description="Aucune série prévue pour ce rayon dans ce magasin." />
+            <EmptyState
+              title="Aucun produit"
+              description="Aucune série prévue pour ce rayon dans ce magasin."
+            />
           ) : (
             <DataTable
               data={items.data.items}
@@ -173,7 +194,7 @@ export function DeptView({ storeId, deptId }: { storeId: string; deptId: string 
         runId={runId}
         seriesId={selected?.series_id}
         reliability={selected?.reliability}
-        title={selected ? `${selected.item_id} · ${storeId}` : undefined}
+        title={selected ? `${itemLabel(selected.item_id)} · ${storeId}` : undefined}
         open={sheetOpen}
         onOpenChange={setSheetOpen}
       />

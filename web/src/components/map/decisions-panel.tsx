@@ -1,64 +1,60 @@
-"use client";
+'use client';
 
 // Right side panel of /carte: agent decisions grouped by agent, pending first, with filters.
 
-import { ArrowRightLeftIcon, FilterXIcon, TruckIcon } from "lucide-react";
-import { useMemo } from "react";
+import { ArrowRightLeftIcon, ChevronDownIcon, FilterXIcon, TruckIcon } from 'lucide-react';
+import { useMemo, useState } from 'react';
 
-import { ActionStatusBadge } from "@/components/shared/badges";
-import { formatQty } from "@/components/shared/qty-range";
-import { Button } from "@/components/ui/button";
+import { shortItemName } from '@/components/decisions';
+import { edgeSentence } from '@/components/graph/flow-graph';
+import { withStoreNames } from '@/components/shared/store-name';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { itemLabel, itemName, withItemNames } from '@/lib/item-names';
+
+import { ActionStatusBadge } from '@/components/shared/badges';
+import { formatQty } from '@/components/shared/qty-range';
+import { Button } from '@/components/ui/button';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
-import { CAT_LABELS, RELIABILITY_LABELS, storeLabel } from "@/lib/constants";
-import { DC_GEO } from "@/lib/geo";
-import type { ActionKind, ActionStatus, CatId } from "@/lib/types";
-import { cn } from "@/lib/utils";
+} from '@/components/ui/select';
+import { CAT_LABELS, RELIABILITY_LABELS, STORE_INFO, storeLabel } from '@/lib/constants';
+import { DC_GEO } from '@/lib/geo';
+import type { ActionKind, ActionStatus, CatId, StoreId } from '@/lib/types';
+import { cn } from '@/lib/utils';
 
-import { AgentBadge } from "@/components/decision-inspector";
-import {
-  agentRank,
-  agentShortLabel,
-  ROUTE_COLORS,
-  type MapRoute,
-} from "./routes";
+import { AgentBadge } from '@/components/decision-inspector';
+import { agentRank, agentShortLabel, ROUTE_COLORS, type MapRoute } from './routes';
 
-export type StatusFilter =
-  "all" | "pending" | "approved" | "rejected" | "superseded";
+export type StatusFilter = 'all' | 'pending' | 'approved' | 'rejected' | 'superseded';
 
 export interface MapFilters {
   agent: string; // 'all' or proposed_by
-  kind: "all" | ActionKind;
+  kind: 'all' | ActionKind;
   status: StatusFilter;
   cat: string; // 'all' or cat_id
 }
 
 export const DEFAULT_FILTERS: MapFilters = {
-  agent: "all",
-  kind: "all",
-  status: "all",
-  cat: "all",
+  agent: 'all',
+  kind: 'all',
+  status: 'all',
+  cat: 'all',
 };
 
 export function matchesFilters(r: MapRoute, f: MapFilters): boolean {
   const e = r.edge;
-  if (f.agent !== "all" && e.proposed_by !== f.agent) return false;
-  if (f.kind !== "all" && e.kind !== f.kind) return false;
-  if (f.cat !== "all" && e.cat_id !== f.cat) return false;
-  if (f.status === "pending" && e.status !== "pending") return false;
-  if (
-    f.status === "approved" &&
-    e.status !== "approved" &&
-    e.status !== "executed_sandbox"
-  )
+  if (f.agent !== 'all' && e.proposed_by !== f.agent) return false;
+  if (f.kind !== 'all' && e.kind !== f.kind) return false;
+  if (f.cat !== 'all' && e.cat_id !== f.cat) return false;
+  if (f.status === 'pending' && e.status !== 'pending') return false;
+  if (f.status === 'approved' && e.status !== 'approved' && e.status !== 'executed_sandbox')
     return false;
-  if (f.status === "rejected" && e.status !== "rejected") return false;
-  if (f.status === "superseded" && e.status !== "superseded") return false;
+  if (f.status === 'rejected' && e.status !== 'rejected') return false;
+  if (f.status === 'superseded' && e.status !== 'superseded') return false;
   return true;
 }
 
@@ -94,10 +90,7 @@ export function DecisionsPanel({
       ),
     [allRoutes],
   );
-  const cats = useMemo(
-    () => [...new Set(allRoutes.map((r) => r.edge.cat_id))].sort(),
-    [allRoutes],
-  );
+  const cats = useMemo(() => [...new Set(allRoutes.map((r) => r.edge.cat_id))].sort(), [allRoutes]);
 
   const groups = useMemo(() => {
     const by = new Map<string, MapRoute[]>();
@@ -111,9 +104,7 @@ export function DecisionsPanel({
       .map(([agent, list]) => ({
         agent,
         list: [...list].sort(
-          (a, b) =>
-            STATUS_RANK[a.edge.status] - STATUS_RANK[b.edge.status] ||
-            a.order - b.order,
+          (a, b) => STATUS_RANK[a.edge.status] - STATUS_RANK[b.edge.status] || a.order - b.order,
         ),
       }));
   }, [routes]);
@@ -128,40 +119,40 @@ export function DecisionsPanel({
         <FilterSelect
           label="Agent"
           value={filters.agent}
-          onChange={(v) => set("agent", v)}
+          onChange={(v) => set('agent', v)}
           options={[
-            { value: "all", label: "Tous les agents" },
+            { value: 'all', label: 'Tous les agents' },
             ...agents.map((a) => ({ value: a, label: agentShortLabel(a) })),
           ]}
         />
         <FilterSelect
           label="Type"
           value={filters.kind}
-          onChange={(v) => set("kind", v as MapFilters["kind"])}
+          onChange={(v) => set('kind', v as MapFilters['kind'])}
           options={[
-            { value: "all", label: "Tous les types" },
-            { value: "transfer", label: "Transferts" },
-            { value: "order", label: "Commandes" },
+            { value: 'all', label: 'Tous les types' },
+            { value: 'transfer', label: 'Transferts' },
+            { value: 'order', label: 'Commandes' },
           ]}
         />
         <FilterSelect
           label="Statut"
           value={filters.status}
-          onChange={(v) => set("status", v as StatusFilter)}
+          onChange={(v) => set('status', v as StatusFilter)}
           options={[
-            { value: "all", label: "Tous les statuts" },
-            { value: "pending", label: "En attente" },
-            { value: "approved", label: "Approuvées" },
-            { value: "rejected", label: "Refusées" },
-            { value: "superseded", label: "Remplacées" },
+            { value: 'all', label: 'Tous les statuts' },
+            { value: 'pending', label: 'En attente' },
+            { value: 'approved', label: 'Approuvées' },
+            { value: 'rejected', label: 'Refusées' },
+            { value: 'superseded', label: 'Remplacées' },
           ]}
         />
         <FilterSelect
           label="Catégorie"
           value={filters.cat}
-          onChange={(v) => set("cat", v)}
+          onChange={(v) => set('cat', v)}
           options={[
-            { value: "all", label: "Toutes catégories" },
+            { value: 'all', label: 'Toutes catégories' },
             ...cats.map((c) => ({
               value: c,
               label: CAT_LABELS[c as CatId] ?? c,
@@ -184,23 +175,19 @@ export function DecisionsPanel({
         {groups.length === 0 ? (
           <p className="p-6 text-center text-sm text-muted-foreground">
             {allRoutes.length === 0
-              ? "Aucune décision d’agent pour l’instant."
-              : "Aucune décision ne correspond aux filtres."}
+              ? 'Aucune décision d’agent pour l’instant.'
+              : 'Aucune décision ne correspond aux filtres.'}
           </p>
         ) : (
           groups.map(({ agent, list }) => {
-            const pending = list.filter(
-              (r) => r.edge.status === "pending",
-            ).length;
+            const pending = list.filter((r) => r.edge.status === 'pending').length;
             return (
               <section key={agent} className="border-b last:border-b-0">
                 <header className="sticky top-0 z-10 flex items-center justify-between gap-2 bg-background/95 px-3 py-2 backdrop-blur">
                   <AgentBadge agent={agent} size="sm" />
                   <span className="text-xs text-muted-foreground">
-                    {list.length} décision{list.length > 1 ? "s" : ""}
-                    {pending > 0 && (
-                      <b className="text-primary"> · {pending} en attente</b>
-                    )}
+                    {list.length} décision{list.length > 1 ? 's' : ''}
+                    {pending > 0 && <b className="text-primary"> · {pending} en attente</b>}
                   </span>
                 </header>
                 <ul className="flex flex-col gap-1 px-2 pb-2">
@@ -232,46 +219,75 @@ function DecisionRow({
   onClick: () => void;
 }) {
   const e = route.edge;
-  const Icon = e.kind === "transfer" ? ArrowRightLeftIcon : TruckIcon;
-  const from =
-    e.kind === "transfer" ? storeLabel(e.source) : DC_GEO[route.state].name;
+  const [open, setOpen] = useState(false);
+  const Icon = e.kind === 'transfer' ? ArrowRightLeftIcon : TruckIcon;
+  const fromShort = e.kind === 'transfer' ? storeCityName(e.source) : DC_GEO[route.state].name;
+  const fromLong = e.kind === 'transfer' ? storeLabel(e.source) : DC_GEO[route.state].name;
   return (
     <li>
-      <button
-        type="button"
-        onClick={onClick}
-        className={cn(
-          "flex w-full cursor-pointer gap-2 rounded-md border border-transparent p-2 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-          selected && "border-primary bg-primary/5",
-        )}
-      >
-        <span
-          className="mt-1 flex size-6 shrink-0 items-center justify-center rounded-full text-white"
-          style={{ backgroundColor: ROUTE_COLORS[e.status] }}
+      <Collapsible open={open} onOpenChange={setOpen}>
+        <div
+          className={cn(
+            'flex items-center gap-1 rounded-md border border-transparent transition-colors hover:bg-muted',
+            selected && 'border-primary bg-primary/5',
+          )}
         >
-          <Icon className="size-3.5" />
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-sm leading-snug">
-            <span className="text-muted-foreground">{from}</span>
-            <span className="font-semibold"> → {storeLabel(e.target)}</span>
-          </span>
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-            <span className="num">{e.item_id}</span>
-            <span className="num font-semibold text-foreground">
-              {formatQty(e.qty_median)} · {formatQty(e.qty_q90)}
-            </span>
-            {e.reliability !== "reliable" && (
-              <span className="text-watch">
-                {RELIABILITY_LABELS[e.reliability]}
+          <button
+            type="button"
+            onClick={onClick}
+            title={edgeSentence(e)}
+            className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 px-2 py-1.5 text-left text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            <span
+              className="size-2 shrink-0 rounded-full"
+              style={{ backgroundColor: ROUTE_COLORS[e.status] }}
+              aria-hidden
+            />
+            <span className="min-w-0 flex-1 truncate">
+              <span className="font-medium" title={itemLabel(e.item_id)}>
+                {shortItemName(e.item_id)}
               </span>
-            )}
+              <span className="text-muted-foreground">
+                {' '}
+                · {fromShort} → {storeCityName(e.target)} ·{' '}
+              </span>
+              <span className="num font-semibold">{formatQty(e.qty_median)}</span>
+            </span>
+            <ActionStatusBadge status={e.status} className="shrink-0" />
+          </button>
+          <CollapsibleTrigger
+            className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:text-foreground"
+            aria-label="Détails"
+          >
+            <ChevronDownIcon className={cn('size-4 transition-transform', open && 'rotate-180')} />
+          </CollapsibleTrigger>
+        </div>
+        <CollapsibleContent className="flex flex-col gap-1 px-6 pb-2 text-xs text-muted-foreground">
+          <span className="flex items-center gap-2">
+            <AgentBadge agent={e.proposed_by} size="sm" />
+            <Icon className="size-3.5" />
+            {e.kind === 'transfer' ? 'Transfert' : 'Commande fournisseur'}
           </span>
-        </span>
-        <ActionStatusBadge status={e.status} className="shrink-0 self-start" />
-      </button>
+          <span>
+            {fromLong} → {storeLabel(e.target)}
+          </span>
+          <span>
+            {itemName(e.item_id)} <span className="num">({e.item_id})</span>
+          </span>
+          <span className="num">
+            {formatQty(e.qty_median)} à la médiane · {formatQty(e.qty_q90)} au q90
+            {e.reliability !== 'reliable' && ` · prévision ${RELIABILITY_LABELS[e.reliability]}`}
+          </span>
+          {e.reason && <span>{withItemNames(withStoreNames(e.reason))}</span>}
+        </CollapsibleContent>
+      </Collapsible>
     </li>
   );
+}
+
+/** « Austin » — just the city, for one-line rows. */
+function storeCityName(id: string): string {
+  return STORE_INFO[id as StoreId]?.city ?? id;
 }
 
 function FilterSelect({

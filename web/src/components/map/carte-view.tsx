@@ -36,6 +36,8 @@ import {
 } from './decisions-panel';
 import { DecisionInspector, useDecisionStory } from '@/components/decision-inspector';
 import { MapLegend } from './map-legend';
+import { withStoreNames } from '@/components/shared/store-name';
+import { withItemNames } from '@/lib/item-names';
 import { buildRoutes, ROUTE_COLORS, type MapRoute } from './routes';
 
 const RouteMap = dynamic(() => import('./route-map'), {
@@ -234,29 +236,19 @@ export function CarteView() {
         />
       )}
 
+      <p className="text-sm text-muted-foreground">
+        Chaque flèche est une décision proposée par un agent : un transfert de stock entre deux
+        magasins du même État, ou une commande au fournisseur depuis le centre de distribution (CD).
+        Épaisseur = quantité médiane, couleur = statut (en attente, approuvée, refusée). Survolez
+        pour lire la décision en mots, cliquez pour voir pourquoi et décider.
+      </p>
+
       <div className="flex min-h-0 flex-1 flex-col gap-3 md:flex-row">
         {/* Map */}
-        <div className="relative isolate min-h-[480px] flex-1 overflow-hidden rounded-lg border">
-          <RouteMap
-            storeNodes={storeNodes}
-            routes={shownRoutes}
-            maxQty={maxQty}
-            selectedActionId={selectedId}
-            pendingStores={pendingStores}
-            alertStores={alertStores}
-            ordersByState={ordersByState}
-            dark={dark}
-            offline={offline}
-            onTilesFailed={onTilesFailed}
-            onRouteClick={onRouteClick}
-            onStateClick={(s) => flyTo(STATE_BOUNDS[s])}
-            onMapReady={setMap}
-            storeHref={storeHref}
-          />
-
-          {/* Camera + background controls */}
-          <div className="pointer-events-none absolute inset-x-2 top-2 z-[1000] flex flex-wrap items-start justify-between gap-2 pl-10">
-            <div className="pointer-events-auto flex flex-wrap gap-1 rounded-lg border bg-background/95 p-1 shadow-sm">
+        <div className="flex min-h-[480px] min-w-0 flex-1 flex-col gap-2">
+          {/* Camera + background controls: outside the map so they never cover it. */}
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="flex flex-wrap gap-1 rounded-lg border bg-background/95 p-1 shadow-sm">
               <Button size="sm" variant="ghost" onClick={() => flyTo(NATIONAL_BOUNDS, 5)}>
                 National
               </Button>
@@ -266,7 +258,7 @@ export function CarteView() {
                 </Button>
               ))}
             </div>
-            <div className="pointer-events-auto flex gap-1 rounded-lg border bg-background/95 p-1 shadow-sm">
+            <div className="flex gap-1 rounded-lg border bg-background/95 p-1 shadow-sm">
               <Button
                 size="sm"
                 variant={dark ? 'secondary' : 'ghost'}
@@ -301,35 +293,55 @@ export function CarteView() {
             </div>
           </div>
 
-          {offline && (
-            <div className="absolute top-16 left-1/2 z-[1000] -translate-x-1/2 rounded-full border border-watch/50 bg-background/95 px-3 py-1 text-sm font-medium text-watch shadow">
-              <CloudOffIcon className="mr-1 inline size-4" />
-              Fond de carte hors ligne : contours simplifiés des États
-            </div>
-          )}
+          <div className="relative isolate min-h-0 flex-1 overflow-hidden rounded-lg border">
+            <RouteMap
+              storeNodes={storeNodes}
+              routes={shownRoutes}
+              maxQty={maxQty}
+              selectedActionId={selectedId}
+              pendingStores={pendingStores}
+              alertStores={alertStores}
+              ordersByState={ordersByState}
+              dark={dark}
+              offline={offline}
+              onTilesFailed={onTilesFailed}
+              onRouteClick={onRouteClick}
+              onStateClick={(s) => flyTo(STATE_BOUNDS[s])}
+              onMapReady={setMap}
+              storeHref={storeHref}
+            />
 
-          {graph.isError && (
-            <div className="absolute inset-x-4 top-16 z-[1000]">
-              <ErrorState
-                title="Décisions indisponibles"
-                error={graph.error}
-                onRetry={() => graph.refetch()}
-              />
-            </div>
-          )}
-          {graph.isSuccess && allRoutes.length === 0 && (
-            <div className="absolute top-1/2 left-1/2 z-[1000] -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-background/95 px-4 py-3 text-center shadow">
-              <p className="font-medium">Aucune décision d’agent pour l’instant</p>
-              <p className="text-sm text-muted-foreground">
-                Les routes apparaîtront dès que les agents d’État et le superviseur auront proposé.
-              </p>
-            </div>
-          )}
+            {offline && (
+              <div className="absolute top-16 left-1/2 z-[1000] -translate-x-1/2 rounded-full border border-watch/50 bg-background/95 px-3 py-1 text-sm font-medium text-watch shadow">
+                <CloudOffIcon className="mr-1 inline size-4" />
+                Fond de carte hors ligne : contours simplifiés des États
+              </div>
+            )}
 
-          <MapLegend className="absolute right-2 bottom-6 z-[1000]" />
-          <span className="absolute bottom-2 left-2 z-[1000] rounded bg-background/90 px-2 py-0.5 text-xs text-muted-foreground shadow-sm">
-            Emplacements fictifs
-          </span>
+            {graph.isError && (
+              <div className="absolute inset-x-4 top-16 z-[1000]">
+                <ErrorState
+                  title="Décisions indisponibles"
+                  error={graph.error}
+                  onRetry={() => graph.refetch()}
+                />
+              </div>
+            )}
+            {graph.isSuccess && allRoutes.length === 0 && (
+              <div className="absolute top-1/2 left-1/2 z-[1000] -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-background/95 px-4 py-3 text-center shadow">
+                <p className="font-medium">Aucune décision d’agent pour l’instant</p>
+                <p className="text-sm text-muted-foreground">
+                  Les routes apparaîtront dès que les agents d’État et le superviseur auront
+                  proposé.
+                </p>
+              </div>
+            )}
+
+            <MapLegend className="absolute top-2 right-2 z-[1000]" />
+            <span className="absolute bottom-2 left-2 z-[1000] rounded bg-background/90 px-2 py-0.5 text-xs text-muted-foreground shadow-sm">
+              Emplacements fictifs
+            </span>
+          </div>
         </div>
 
         {/* Decisions panel */}
@@ -445,7 +457,9 @@ function ReplayCaption({ route, index, total }: { route: MapRoute; index: number
       >
         {index} / {total}
       </span>
-      <span className="truncate">{story?.headline ?? route.edge.reason}</span>
+      <span className="truncate">
+        {story?.headline ?? withItemNames(withStoreNames(route.edge.reason))}
+      </span>
     </p>
   );
 }

@@ -177,7 +177,11 @@ def test_build_inventory_ignores_unmerged_duplicates(ch):
     # FOODS_3_091 (5/j) rechargé dans les deux magasins de CA : compté deux fois, il vaudrait
     # 20/j sur l'État et passerait devant FOODS_1_001 (16/j) dans le classement.
     dup = ch[ch.series_id.str.startswith("FOODS_3_091_CA_") & (ch.ts.dt.date <= day)]
-    db.client().command(f"SYSTEM STOP MERGES {db.T}.raw_series")
+    try:
+        db.client().command(f"SYSTEM STOP MERGES {db.T}.raw_series")
+    except Exception as err:  # noqa: BLE001
+        # ClickHouse Cloud refuse SYSTEM STOP MERGES à l'utilisateur `default` (code 497).
+        pytest.skip(f"SYSTEM STOP MERGES non autorisé sur ce serveur : {str(err)[:80]}")
     try:
         db.insert_series(dup, "m5")
         raw = q(

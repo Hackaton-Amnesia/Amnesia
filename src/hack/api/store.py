@@ -40,7 +40,7 @@ def action_from_payload(
         qty_median=payload.get("qty_median", 0),
         qty_q90=payload.get("qty_q90", payload.get("qty_median", 0)),
         qty_decided=payload.get("qty_decided"),
-        reason=payload.get("reason") or rationale,
+        reason=payload.get("reason") or payload.get("texte") or rationale,
         forecast_id=str(payload.get("forecast_id", "")),
         reliability=payload.get("reliability", "watch"),
         proposed_by=payload.get("proposed_by", ""),
@@ -48,6 +48,7 @@ def action_from_payload(
         decision=payload.get("decision"),
         decided_by=decided_by,
         decided_at=payload.get("decided_at"),
+        payload=payload,
     )
 
 
@@ -178,8 +179,8 @@ class ClickHouseStore:
         _apply_decision(row, decision, by, qty)
         base = {**row, "payload": json.dumps(row["payload"], default=str)}
         now = _now()
-        if row["status"] == "rejected":
-            versions = [("rejected", now)]
+        if row["status"] in ("rejected", "approved"):
+            versions = [(row["status"], now)]
         else:  # approved by a human, then "executed" in the sandbox only: nothing real happens
             versions = [("approved", now), ("executed_sandbox", now + timedelta(milliseconds=1))]
         self.db.insert_rows("actions", [{**base, "status": s, "version": v} for s, v in versions])
@@ -213,6 +214,8 @@ def _apply_decision(row: dict, decision: str, by: str, qty: float | None) -> Non
     row["decided_by"] = by
     if decision == "reject":
         row["status"] = "rejected"
+    elif row["kind"] == "briefing":
+        row["status"] = "approved"  # acknowledged: nothing to execute
     else:
         payload["qty_decided"] = qty if decision == "edit" else payload.get("qty_q90")
         row["status"] = "executed_sandbox"

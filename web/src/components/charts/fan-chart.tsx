@@ -21,6 +21,7 @@ import {
 import { formatQty } from '@/components/shared/qty-range';
 import type { ForecastResponse } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { withItemNames } from '@/lib/item-names';
 
 export const FAN_COLORS = {
   history: 'var(--muted-foreground)',
@@ -229,7 +230,7 @@ export function FanChart({
 
   return (
     <div className={cn('flex flex-col gap-3', className)}>
-      {title && <h3 className="text-lg font-semibold">{title}</h3>}
+      {title && <h3 className="text-lg font-semibold">{withItemNames(title)}</h3>}
       {!hideLegend && <FanChartLegend />}
       <div style={{ height }} className="w-full">
         <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 640, height }}>

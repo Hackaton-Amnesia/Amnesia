@@ -434,10 +434,14 @@ def test_run_batches_horizons_and_signals(ch):
         model_name="mistralai/Timestral-123M",
     )
 
-    assert result["n_series_daily"] == 4
-    assert result["n_series_weekly"] == 4
+    # Depuis #16, `select_series` rend les mêmes produits dans tous les magasins de l'État
+    # (l'union des meilleurs de chaque magasin) : le nombre de séries dépend des données,
+    # avec au moins top_n produits × 2 magasins.
+    n_series = result["n_series_daily"]
+    assert n_series >= 4
+    assert result["n_series_weekly"] == n_series
     assert calls and min(calls) > 1
-    assert sum(result["signals"].values()) == 4
+    assert sum(result["signals"].values()) == n_series
 
     signals = db.client().query_df(
         f"SELECT * FROM {db.T}.signals WHERE run_id = {{run:String}}",

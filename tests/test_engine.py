@@ -190,3 +190,38 @@ def test_a_decision_outside_its_stage_is_refused():
     decide_all(engine, run, "state")
     assert engine.get_run(run.run_id).status == "awaiting_supervisor_approval"
     engine.decide(order.action_id, DecisionIn(decision="approve", by="x"))
+
+
+def test_a_supervisor_briefing_is_shown_acknowledged_and_draws_no_flow():
+    from hack.api import views
+    from hack.api.kpis import NoKpis
+
+    ports = Ports(forecast="stub", agents="stub")
+    ports.state = lambda run_id, state, as_of, store: StateReport(state=state, summary="rien")
+
+    def supervisor(run_id, states, store):
+        note = {
+            "texte": "Deux commandes, 12 400 $ en jeu.",
+            "commandes": [],
+            "argent_en_jeu_total": 12400,
+        }
+        store.propose(run_id=run_id, kind="briefing", payload=note, rationale="briefing")
+        return SupervisorReport(
+            summary="ok", briefing="Deux commandes.", budget={"total": 50000, "synthetic": True}
+        )
+
+    ports.supervisor = supervisor
+    engine, _ = make(ports)
+    run = engine.create_run(None, ["TX"])
+    assert run.status == "awaiting_supervisor_approval", "an unread briefing keeps the run open"
+    note = run.actions[0]
+    assert (note.kind, note.stage, note.reason) == (
+        "briefing",
+        "supervisor",
+        "Deux commandes, 12 400 $ en jeu.",
+    )
+    assert note.payload["argent_en_jeu_total"] == 12400
+    assert run.supervisor.model_dump()["budget"] == {"total": 50000, "synthetic": True}
+    assert views.flow_graph(run, NoKpis())["edges"] == []
+    acknowledged = engine.decide(note.action_id, DecisionIn(decision="approve", by="Maria"))
+    assert acknowledged.status == "approved" and engine.get_run(run.run_id).status == "done"
