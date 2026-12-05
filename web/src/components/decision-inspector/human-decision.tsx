@@ -95,7 +95,7 @@ export function HumanDecisionBlock({
         <span className="text-xs">
           {rejected
             ? 'Rien n’a été exécuté.'
-            : 'Exécutée dans le bac à sable : aucun stock réel n’a bougé.'}
+            : 'Exécutée en bac à sable.'}
         </span>
       </div>
     );

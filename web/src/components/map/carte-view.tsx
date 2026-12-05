@@ -237,10 +237,8 @@ export function CarteView() {
       )}
 
       <p className="text-sm text-muted-foreground">
-        Chaque flèche est une décision proposée par un agent : un transfert de stock entre deux
-        magasins du même État, ou une commande au fournisseur depuis le centre de distribution (CD).
-        Épaisseur = quantité médiane, couleur = statut (en attente, approuvée, refusée). Survolez
-        pour lire la décision en mots, cliquez pour voir pourquoi et décider.
+        Une flèche = une décision proposée. Épaisseur = quantité, couleur = statut. Cliquez pour
+        décider.
       </p>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 md:flex-row">

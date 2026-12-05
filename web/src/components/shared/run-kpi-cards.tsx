@@ -52,7 +52,7 @@ export function RunKpiCards({ run, className }: { run: Run | undefined; classNam
           hint: bt
             ? naive !== null
               ? beatsNaive
-                ? `naïf : ${dec.format(naive)}, soit ${pct.format(1 - bt.mase / naive)} d’erreur en moins`
+                ? `${pct.format(1 - bt.mase / naive)} d’erreur en moins que le naïf`
                 : `pire que le naïf (${dec.format(naive)})`
               : beatsNaive
                 ? `${pct.format(1 - bt.mase)} d’erreur en moins`

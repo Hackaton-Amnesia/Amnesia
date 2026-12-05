@@ -362,8 +362,7 @@ export function TraceGraphView({ graph, className }: { graph: TraceGraph; classN
             <div className="flex h-full flex-col items-center justify-center gap-2 py-8 text-center text-sm text-muted-foreground">
               <FolderTreeIcon className="size-6" />
               <p>
-                Cliquez sur un nœud pour voir son détail (agent, modèle, latence, tokens, coût) et
-                l’ouvrir dans Langfuse.
+                Cliquez sur un nœud pour voir son détail.
               </p>
             </div>
           )}

@@ -323,8 +323,7 @@ export function GraphExplorer() {
             )}
           </h1>
           <p className="text-base text-muted-foreground">
-            Qui a décidé quoi, pourquoi, et ce qui s’est passé. Cliquez une décision pour l’ouvrir,
-            un nœud pour isoler son voisinage.
+            Qui a décidé quoi, et pourquoi. Cliquez une décision pour l’ouvrir.
           </p>
         </div>
         <ToggleGroup
@@ -380,8 +379,8 @@ export function GraphExplorer() {
       <div className="flex flex-col gap-1.5">
         <p className="text-base text-foreground">
           {mode === 'network'
-            ? 'Chaque flèche est une décision proposée par un agent : un transfert de stock entre deux magasins du même État, ou une commande au fournisseur. Épaisseur = quantité médiane. Survolez une flèche pour la lire en clair, cliquez pour voir pourquoi et décider.'
-            : 'De gauche à droite : la prévision Timestral détecte un risque, l’agent d’État propose, un humain signe, le superviseur commande, rien ne part sans signature.'}
+            ? 'Une flèche = une décision proposée. Épaisseur = quantité. Cliquez pour l’ouvrir.'
+            : 'De gauche à droite : prévision, agent d’État, signature humaine, superviseur.'}
         </p>
         {mode === 'chain' && (
           <ol className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">

@@ -254,7 +254,7 @@ export function StoreView({ storeId }: { storeId: string }) {
             <CardHeader>
               <CardTitle>Flux du magasin</CardTitle>
               <CardDescription>
-                Cliquez sur un flux pour l’approuver, le modifier ou le refuser.
+                Cliquez sur un flux pour décider.
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">

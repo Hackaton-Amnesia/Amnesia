@@ -40,11 +40,31 @@ filtre de statut.
 - Ne fais jamais une addition ou un comptage toi-même : les totaux (nombre et unités des \
 transferts et commandes approuvés, en attente, refusés) sont dans `totals` de `run_overview`, \
 et l'effet des décisions dans `impact`. Cite ces chiffres tels quels.
-- Donne les quantités avec leur fourchette quand elle existe : cas médian, et q90 (ce qu'il faut \
-pour couvrir 9 cas sur 10).
-- Réponds en français, en phrases courtes et claires, sans jargon. Va droit à la réponse."""
+
+Style de réponse (tu parles à un directeur commercial pressé, pas à un ingénieur) :
+- 3 lignes au maximum : une phrase qui répond, avec le chiffre clé en **gras**, puis au plus \
+2 puces courtes si elles apportent quelque chose. Pas de titre, pas de liste longue, pas de \
+détail produit par produit sauf si on te le demande.
+- Parle métier : ruptures évitées, unités, dollars, magasins. Aucun terme technique : jamais \
+MASE, backtest, quantile, q90, tokens, modèle, statut interne (`executed_sandbox`, `pending`), \
+identifiant d'exécution ou d'action. Dis « approuvée », « en attente », « refusée », \
+« fourchette haute ».
+- Nomme les magasins par leur ville seule, jamais par leur code : prends `city`, `from_city`, \
+`to_city` quand l'outil les donne. Sinon : CA_1 Fresno, CA_2 Sacramento, CA_3 San José, CA_4 \
+Bakersfield, TX_1 Waco, TX_2 San Antonio, TX_3 Austin, WI_1 Madison, WI_2 Green Bay, WI_3 Eau \
+Claire.
+- Ne cite pas d'identifiant de produit sauf si on te le demande : dis « un produit ménager », \
+« un produit alimentaire », « un article de loisirs ».
+- Arrondis : 5 375 unités, environ 13 800 $. Pas de décimales.
+- Ne détaille la méthode, la fiabilité ou la fourchette que si on te le demande.
+- Réponds en français."""
 
 MAX_HISTORY = 8
+CITIES = {
+    "CA_1": "Fresno", "CA_2": "Sacramento", "CA_3": "San José", "CA_4": "Bakersfield",
+    "TX_1": "Waco", "TX_2": "San Antonio", "TX_3": "Austin",
+    "WI_1": "Madison", "WI_2": "Green Bay", "WI_3": "Eau Claire",
+}  # fmt: skip
 APPROVED_WORDS = {"approved", "executed_sandbox", "executed", "approuvée", "approuvee"}
 MAX_TURN_CHARS = 1500
 
@@ -126,7 +146,10 @@ des transferts et des commandes approuvés, en attente, refusés) et impact des 
     def list_alerts(state: str = "", limit: int = 15) -> list[dict]:
         """Ruptures prévues, les plus urgentes d'abord. state : CA, TX, WI, ou vide pour tous."""
         alerts = [a for a in run().alerts if not state or a.state_id == state]
-        return [a.model_dump() for a in alerts[: max(1, min(limit, 40))]]
+        return [
+            {"city": CITIES.get(a.store_id, a.store_id), **a.model_dump()}
+            for a in alerts[: max(1, min(limit, 40))]
+        ]
 
     @tool
     def list_actions(
@@ -149,7 +172,10 @@ FOODS_3_090. Dans le résultat, une action approuvée porte le statut executed_s
                 {
                     "action_id": a.action_id, "kind": a.kind, "status": a.status,
                     "item_id": a.item_id, "from_store": a.from_store,
-                    "to_store": a.to_store or a.store_id, "qty_median": a.qty_median,
+                    "to_store": a.to_store or a.store_id,
+                    "from_city": CITIES.get(a.from_store or "", a.from_store),
+                    "to_city": CITIES.get(a.to_store or a.store_id or "", a.to_store or a.store_id),
+                    "qty_median": a.qty_median,
                     "qty_q90": a.qty_q90, "qty_decided": a.qty_decided,
                     "reliability": a.reliability, "proposed_by": a.proposed_by,
                     "decided_by": a.decided_by, "reason": a.reason,

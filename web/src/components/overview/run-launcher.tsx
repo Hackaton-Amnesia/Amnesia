@@ -44,7 +44,7 @@ export function RunLauncher({ className }: { className?: string }) {
     <form onSubmit={submit} className={cn('flex flex-wrap items-end gap-2', className)}>
       <div className="flex flex-col gap-1">
         <Label htmlFor="as-of" className="text-xs text-muted-foreground">
-          Date « aujourd’hui » rejouée
+          Date rejouée
         </Label>
         <Input
           id="as-of"

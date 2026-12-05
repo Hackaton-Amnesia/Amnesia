@@ -150,8 +150,7 @@ export function DeptView({ storeId, deptId }: { storeId: string; deptId: string 
         <CardHeader>
           <CardTitle>Produits du rayon</CardTitle>
           <CardDescription>
-            Stock simulé contre demande prévue sur 28 jours. Cliquez sur un produit pour voir sa
-            courbe en éventail et son backtest.
+            Stock contre demande prévue sur 28 jours. Cliquez sur un produit pour sa courbe.
           </CardDescription>
         </CardHeader>
         <CardContent>

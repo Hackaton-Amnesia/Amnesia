@@ -7,7 +7,11 @@ function inline(text: string, keyPrefix: string): ReactNode[] {
   return text.split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|`[^`]+`)/g).map((part, i) => {
     const key = `${keyPrefix}-${i}`;
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4)
-      return <strong key={key}>{part.slice(2, -2)}</strong>;
+      return (
+        <strong key={key} className="font-semibold text-primary">
+          {part.slice(2, -2)}
+        </strong>
+      );
     if (part.startsWith('*') && part.endsWith('*') && part.length > 2)
       return <em key={key}>{part.slice(1, -1)}</em>;
     if (part.startsWith('`') && part.endsWith('`') && part.length > 2)

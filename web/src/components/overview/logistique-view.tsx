@@ -109,7 +109,7 @@ export function LogistiqueView() {
     return (
       <EmptyState
         title="Aucune exécution"
-        description="Choisissez une date « aujourd’hui » rejouée et lancez une première exécution."
+        description="Choisissez une date et lancez une exécution."
         action={<RunLauncher className="mt-2 justify-center" />}
       />
     );
@@ -167,7 +167,7 @@ export function LogistiqueView() {
             </span>
           </CardTitle>
           <CardDescription>
-            Proposées par les agents, rien ne part sans votre signature.
+            Rien ne part sans votre signature.
             {filterLabel ? ` Filtré : ${filterLabel}.` : ''}
           </CardDescription>
           <CardAction>
@@ -268,9 +268,9 @@ function emptyTitleFor(run: Run): string {
 function emptyDescriptionFor(run: Run): string {
   switch (run.status) {
     case 'forecasting':
-      return 'La chaîne de prévision calcule les besoins et les excédents.';
+      return 'Prévision en cours…';
     case 'state_planning':
-      return 'Les agents d’État préparent leurs propositions de transferts.';
+      return 'Les agents préparent les transferts…';
     default:
       return 'Aucune action pour ce filtre.';
   }
@@ -290,34 +290,34 @@ function StageHint({ run }: { run: Run }) {
       break;
     case 'state_planning':
       icon = <BotIcon className="size-4 shrink-0 animate-pulse" />;
-      text = 'Les 3 agents d’État lisent leurs signaux et proposent des transferts…';
+      text = 'Les agents d’État préparent les transferts…';
       break;
     case 'awaiting_state_approval':
       icon = <MousePointerClickIcon className="size-4 shrink-0" />;
-      text = `${pendingOf('transfer')} transfert(s) à valider (arrêt humain n° 1). Cliquez sur un flux pour approuver, modifier ou refuser.`;
+      text = `${pendingOf('transfer')} transfert(s) à valider.`;
       tone = 'bg-primary/10 text-primary';
       break;
     case 'supervising':
       icon = <BotIcon className="size-4 shrink-0 animate-pulse" />;
       text =
-        'Le superviseur lit les rapports d’État et les transferts décidés, et prépare les commandes fournisseur…';
+        'Le superviseur prépare les commandes…';
       break;
     case 'awaiting_supervisor_approval':
       icon = <MousePointerClickIcon className="size-4 shrink-0" />;
-      text = `${pendingOf('order')} commande(s) fournisseur à valider (arrêt humain n° 2). La nourriture n’est jamais transférée.`;
+      text = `${pendingOf('order')} commande(s) fournisseur à valider.`;
       tone = 'bg-primary/10 text-primary';
       break;
     case 'done':
       icon = <CircleCheckIcon className="size-4 shrink-0" />;
       text =
-        'Exécution terminée : les actions approuvées sont exécutées dans le bac à sable, rien de réel n’est parti.';
+        'Exécution terminée. Rien de réel n’est parti.';
       tone = 'bg-reliable/10 text-reliable';
       break;
     case 'failed':
       icon = <TriangleAlertIcon className="size-4 shrink-0" />;
       text = run.error
-        ? `L’exécution a échoué côté serveur : ${run.error}`
-        : 'L’exécution a échoué côté serveur. Relancez une exécution ou consultez la trace.';
+        ? `Échec : ${run.error}`
+        : 'L’exécution a échoué. Relancez-la.';
       tone = 'bg-unreliable/10 text-unreliable';
       break;
   }
