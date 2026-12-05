@@ -1,4 +1,4 @@
-.PHONY: up down logs ps install schema smoke approve ch weights lint models
+.PHONY: up down logs ps install schema smoke approve ch weights lint models api test
 
 up:            ## start Langfuse + ClickHouse (+ postgres/redis/minio)
 	docker compose up -d
@@ -27,7 +27,11 @@ models:        ## list Mistral model ids available to your key (find exact Large
 .PHONY: data-schema data-load data-inventory
 data-schema:   ## lot data : series_meta, inventory, vues (après make schema)
 	uv run python -c "from hack import data; data.init_schema(); print('data schema ok')"
-data-load:     ## lot data : charge M5 depuis Hugging Face (N=50 pour un sous-ensemble)
+data-load:     ## lot data : copie M5 (m5_sales ou Hugging Face) dans raw_series (N=50 : sous-ensemble)
 	uv run python -c "from hack import data; print(data.load_m5($(or $(N),None)))"
 data-inventory: ## lot data : stock simulé à AS_OF (ex. make data-inventory AS_OF=2016-04-24)
 	uv run python -c "import datetime as d; from hack import data; print(data.build_inventory(d.date.fromisoformat('$(AS_OF)')))"
+api:           ## web API on http://localhost:8000 (docs: /docs). Mock data by default (HACK_ENGINE=mock)
+	uv run uvicorn hack.api.app:app --reload --port 8000
+test:
+	uv run pytest -q
