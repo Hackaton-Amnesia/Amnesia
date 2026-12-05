@@ -110,6 +110,40 @@ def _quantiles_for(ctx: np.ndarray, prediction_length: int) -> _Forecast:
     return _Forecast(quantiles, LEVELS)
 
 
+class _GpuTensor:
+    """Behaves like a torch tensor on cuda: numpy cannot read it until `.cpu()` is called."""
+
+    def __init__(self, values: np.ndarray):
+        self._values = values
+
+    def __array__(self, *args, **kwargs):
+        raise TypeError("can't convert cuda:0 device type tensor to numpy")
+
+    def detach(self):
+        return self
+
+    def cpu(self):
+        return self
+
+    def numpy(self) -> np.ndarray:
+        return self._values
+
+
+def test_quantiles_read_from_gpu_tensor():
+    from hack.forecast.batch import _quantiles
+
+    forecast = _quantiles_for(np.array([[1.0, 2.0], [3.0, 4.0]]), 28)
+    expected = forecast.quantiles[:, 0]
+    forecast.quantiles = _GpuTensor(forecast.quantiles.astype(np.float32))
+
+    q, levels = _quantiles(forecast, 28)
+
+    assert q.dtype == np.float64
+    assert q.shape == (2, 28, len(LEVELS))
+    np.testing.assert_allclose(q, expected, rtol=1e-6)
+    assert levels == list(LEVELS)
+
+
 def _as_batch(context) -> np.ndarray:
     ctx = np.asarray(context, dtype=np.float64)
     if ctx.ndim == 1:

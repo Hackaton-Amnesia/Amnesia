@@ -7,7 +7,7 @@ import pandas as pd
 
 from hack import db
 from hack.forecast.calendar import known_covariates
-from hack.forecast.model import size_of
+from hack.forecast.model import size_of, to_numpy
 from hack.forecast.stores import append_predictions, horizon_days_for
 from hack.tracing import observe, trace_id
 
@@ -36,7 +36,7 @@ def _quantiles(forecast, horizon: int) -> tuple[np.ndarray, list[float]]:
     missing = [level for level in LEVELS_NEEDED if level not in levels]
     if missing:
         raise ValueError(f"quantiles manquants {missing}, le modèle a {levels}")
-    q = np.asarray(forecast.quantiles, dtype=np.float64)
+    q = to_numpy(forecast.quantiles)
     if q.ndim == 4:  # (séries, variates, horizon, quantiles)
         q = q[:, 0]
     if q.ndim != 3 or q.shape[1] < horizon or q.shape[2] != len(levels):
