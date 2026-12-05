@@ -187,7 +187,7 @@ Dans `raw_series`, la colonne `source` vaut `m5` ; les séries agrégées par ra
 
 `StateReport` : `{state, summary, alerts: [{store_id, item_id, days_to_stockout, reliability}], transfers: [action_id], unmet_needs: [{store_id, item_id, qty_median, qty_q90}]}`.
 `SupervisorReport` : `{summary, orders: [action_id], notes}`.
-**(proposé)** `RunPlan` : `{states, cats, top_n, reason}`. `pipeline.run` accepte alors `cats=None` en plus ; sans plan, il prévoit tout comme avant.
+**(proposé)** `RunPlan` : `{states, cats, top_n, reason}`. `forecast.run` accepte alors `cats=None` en plus ; sans plan, il prévoit tout comme avant.
 
 ### 5.4 API HTTP (FastAPI, port 8000) — mode d'emploi : `docs/API.md`
 | Méthode | Route | Réponse |
