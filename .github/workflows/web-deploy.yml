@@ -77,7 +77,9 @@ jobs:
 
       - name: Deploy
         run: |
-          out=$(vercel deploy --prebuilt ${{ env.TARGET == 'production' && '--prod' || '' }} --token="$VERCEL_TOKEN")
+          # --archive=tgz uploads one archive instead of every built file: the free plan
+          # allows 5,000 file uploads a day, and a few deploys of this site use that up.
+          out=$(vercel deploy --prebuilt --archive=tgz ${{ env.TARGET == 'production' && '--prod' || '' }} --token="$VERCEL_TOKEN")
           # Outside a terminal the CLI answers in JSON; otherwise with the bare URL.
           if url=$(jq -er '.deployment | (.productionUrl // .url)' <<<"$out" 2>/dev/null); then :; else url="$out"; fi
           echo "Deployed ($TARGET): $url"
