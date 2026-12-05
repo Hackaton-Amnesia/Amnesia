@@ -1,15 +1,16 @@
 # Web UI: checks, then deploy to Vercel.
-#   - push to main  -> production
-#   - pull request  -> preview (the URL is in the job summary)
+#   - any commit on main          -> production
+#   - pull request touching web/  -> preview (the URL is in the job summary)
 # The repo is private and owned by an organization, which Vercel's free plan cannot connect to
 # directly, so this workflow builds the site and uploads it with the Vercel CLI instead.
 # How it works and which secrets it expects: docs/DEPLOIEMENT.md
 name: web
 
 on:
+  # Every commit that lands on main redeploys production, whatever it touches.
   push:
     branches: [main]
-    paths: ["web/**", ".github/workflows/web-deploy.yml"]
+  # Pull requests only get a preview when they touch the web UI or this workflow.
   pull_request:
     paths: ["web/**", ".github/workflows/web-deploy.yml"]
   workflow_dispatch:

@@ -12,13 +12,13 @@ Vérifier l'API : `curl https://api.lucasnicolas.dev/amnesia/health`. La répons
 
 ## L'interface : le workflow `web`
 
-Fichier : `.github/workflows/web-deploy.yml`. Il se lance quand `web/` change.
+Fichier : `.github/workflows/web-deploy.yml`. Il se lance à chaque commit qui arrive sur `main`, et sur les pull requests qui touchent `web/`.
 
 1. `npm ci`, `npm run lint`, `npm run typecheck`.
 2. `vercel pull` récupère les réglages et les variables du projet Vercel.
 3. `vercel build` construit le site dans GitHub Actions, puis `vercel deploy --prebuilt` l'envoie.
 
-- **Fusion sur `main`** : déploiement en production.
+- **Tout commit sur `main`** (fusion ou push), quels que soient les fichiers touchés : déploiement en production.
 - **Pull request** : déploiement d'aperçu. Son adresse est dans le résumé du job, onglet Actions.
 - **À la main** : onglet Actions → `web` → « Run workflow ».
 
