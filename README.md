@@ -35,6 +35,8 @@ More: `AGENTS.md` (what we build and the contracts between parts), `docs/API.md`
 3. A supervisor reads the three state reports and proposes supplier orders. **A human approves, edits or rejects each one.**
 4. Approved actions are "executed" in a sandbox table. Nothing touches the real world.
 
+At any time, a manager can ask the orchestrator about the run in plain language (`POST /runs/{id}/chat`, screen "Orchestrateur"): state of the run, agents, alerts, decisions, stock, forecasts. It reads the same data as the interface through tools, and it cannot approve or reject anything.
+
 Every run takes a replayed "today" (`as_of`): everything after that date is hidden from the model.
 
 ## Rules → where it lives
@@ -44,7 +46,7 @@ Every run takes a replayed "today" (`as_of`): everything after that date is hidd
 | 1. Timestral forecasts, Large 4 decides | `src/hack/forecast/` (chain, calendar covariates), `src/hack/llm.py`, `src/hack/harness/` (tool loop) |
 | 2. Everything in ClickHouse | `sql/`: `raw_series`, `forecasts` (made_at + model size), `backtests`, `signals`, `agent_outputs`, `actions`, `runs`, `inventory`; one database per store in `scripts/stores/` |
 | 3. Everything in Langfuse | one trace per run (`src/hack/api/engine.py`), one span per step, one per tool call (`src/hack/harness/runner.py`), `@observe` on forecast / chat / backtest / actions |
-| 4. Backtest | `src/hack/forecast/run.py` + `src/hack/backtest.py`: 28 hidden days, MASE / WQL / coverage against a 7-day seasonal-naive baseline; scores posted to Langfuse |
+| 4. Backtest and holdout | `src/hack/forecast/run.py` + `src/hack/backtest.py`: 28 hidden days, MASE / WQL / coverage against a 7-day seasonal-naive baseline; scores posted to Langfuse; the series where Timestral is worse than the naive baseline are listed in the run (`backtest.misses`). Jury holdout: `scripts/holdout.py` freezes a forecast, then ingests and scores the jury file (`docs/HOLDOUT.md`) |
 | 5. Human approval | `src/hack/api/engine.py` stops at two checkpoints; `POST /actions/{id}/decision` records who decided; `actions` ends at `executed_sandbox` |
 | 6. What's new | below |
 
@@ -60,18 +62,22 @@ Every run takes a replayed "today" (`as_of`): everything after that date is hidd
 - **API** — FastAPI server with a mock engine (#8) and a real engine that orchestrates a run, stops at the two human checkpoints, stores runs and decisions in ClickHouse and traces each run in Langfuse (#15); views for the interface: flow graph, store, department, agent calls, trace tree (#21); stock read from the per-store databases (#22).
 - **Tool harness for Mistral agents** — `@tool`, `run_agent`, validated final answer, step and token limits, a Langfuse span per tool call (#9).
 - **Interface** — Next.js app: national logistics view, decision map, decision graph, store and department pages with the forecast fan chart, agent console (#14, #34).
+- **Agents** — one agent per state and a supervisor on Mistral Large 4, quantities taken from the signals and never from the model (#43); an explicit service level on each supplier order, computed from Timestral's quantiles (#54); fixes on quantities (#58, #60).
+- **Late additions** — cost of each Mistral call in Langfuse (#46, #59); a rule-based evaluation of every agent decision, scored in Langfuse before each human checkpoint (#59); a fix for Mistral Large 4, whose answer comes mixed with its reasoning (#52, #53); the orchestrator chat (#52) and its screen (#56); the measured impact of approved actions and the forecast's misses in the API (#55) and on the main screen (#64); the jury holdout procedure (#50); a map drawn without map tiles (#47).
 - **Docs** — `AGENTS.md`, the lots, the demo script (#1, #19, #23, #32).
 
 ## What is real and what is not
 
-State of `main` on 5 December at 15:00. Update this section if it changes before the demo.
+State of `main` on 5 December at 15:40. Update this section if it changes before the demo.
 
 | Part | Status |
 |---|---|
 | Sales | Real: Walmart M5 |
 | Forecasts, backtest, signals | Real: Timestral, through the API. Checked end to end on Texas with the smallest model (Timestral-5M) and 5 products per store and category |
 | Stock | **Simulated.** M5 has no inventory. Two simulations exist (`hackathon.inventory` and the per-store databases); the forecast chain reads the first, the interface's stock views read the second |
-| State agents and supervisor | **Not merged yet.** The API fills this step with placeholder transfers and orders, and flags it on every run (`stages.agents = "stub"`, `mock = true`) |
+| State agents and supervisor | Real: Mistral agents, through the API. Checked end to end on Texas (5 products per store and category), with the small model and with Mistral Large 4. Not checked on the three states at full size: the forecast step alone then takes about 25 minutes on a laptop CPU |
+| Service level of orders | A business choice set in code (`SERVICE_LEVELS` in `src/hack/agents/tools.py`): 98 % food, 95 % household, 90 % hobbies. The quantity a human approves is unchanged; the service-level quantity is shown next to it |
+| Impact figures | Computed from approved actions: stockouts covered, units secured, sales protected at the last known M5 price. They rest on the simulated stock, so they are an estimate of what the decisions cover, not sales that happened |
 | Human decisions, sandbox, traces | Real |
-| Cost per run | An estimate from public price lists (`src/hack/harness/pricing.py`), not a figure from Mistral. Zero while no agent calls the model |
+| Cost per run | Computed from token counts and the prices written in `src/hack/harness/pricing.py`. It is not a figure billed by Mistral: check the prices on the Mistral console before quoting a cost |
 | Actions in the world | None. Everything stops in a sandbox table |
