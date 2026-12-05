@@ -225,3 +225,21 @@ def test_a_supervisor_briefing_is_shown_acknowledged_and_draws_no_flow():
     assert views.flow_graph(run, NoKpis())["edges"] == []
     acknowledged = engine.decide(note.action_id, DecisionIn(decision="approve", by="Maria"))
     assert acknowledged.status == "approved" and engine.get_run(run.run_id).status == "done"
+
+
+def test_approving_a_capped_transfer_keeps_its_median_not_zero():
+    ports = Ports(forecast="stub", agents="stub")
+
+    def state(run_id, state, as_of, store):
+        # as the agents lot produces them: the source store cannot cover the q90 case
+        store.propose(run_id=run_id, kind="transfer", rationale="besoin",
+                      payload={"item_id": "HOUSEHOLD_1_110", "from_store": "TX_1", "to_store": "TX_2",
+                               "qty_median": 132, "qty_q90": 0})  # fmt: skip
+        return StateReport(state=state, summary="un transfert")
+
+    ports.state = state
+    ports.supervisor = lambda run_id, states, store: SupervisorReport(summary="rien")
+    engine, _ = make(ports)
+    run = engine.create_run(None, ["TX"])
+    approved = engine.decide(run.actions[0].action_id, DecisionIn(decision="approve", by="Maria"))
+    assert approved.qty_decided == 132

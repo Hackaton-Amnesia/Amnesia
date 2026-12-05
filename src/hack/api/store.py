@@ -190,7 +190,9 @@ class ClickHouseStore:
         """Tokens per agent, from the `agent_outputs` rows that hack.llm.chat writes."""
         res = self.db.client().query(
             f"SELECT agent, sum(input_tokens), sum(output_tokens), any(model), count() "
-            f"FROM {self.db.T}.agent_outputs WHERE run_id = {{r:String}} GROUP BY agent",
+            # `model = 'report'` rows are the agents' own reports (lot agents), not model calls.
+            f"FROM {self.db.T}.agent_outputs WHERE run_id = {{r:String}} AND model != 'report' "
+            f"GROUP BY agent",
             parameters={"r": run_id},
         )
         return {
@@ -217,7 +219,10 @@ def _apply_decision(row: dict, decision: str, by: str, qty: float | None) -> Non
     elif row["kind"] == "briefing":
         row["status"] = "approved"  # acknowledged: nothing to execute
     else:
-        payload["qty_decided"] = qty if decision == "edit" else payload.get("qty_q90")
+        # Approve keeps the q90 quantity, unless the agent could not cover it (a transfer is capped
+        # by what the source store can spare, so its q90 may be below its median, even zero).
+        covering = max(payload.get("qty_q90") or 0, payload.get("qty_median") or 0)
+        payload["qty_decided"] = qty if decision == "edit" else covering
         row["status"] = "executed_sandbox"
 
 
