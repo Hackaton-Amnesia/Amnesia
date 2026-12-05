@@ -2,7 +2,7 @@
 
 Fait le 5 déc. à partir de `main` (51eb8f3), des PR ouvertes et des données Langfuse. ✅ acquis · 🟡 partiel · ❌ manquant.
 
-**Blocage n°1 : sur `main`, la prévision et les agents tournent en mode démonstration** (`src/hack/pipeline` et `src/hack/agents` absents ; `run.stages` = `stub`, affiché comme tel dans l'interface). Tant que ce n'est pas fusionné, trois critères sur cinq plafonnent.
+**Mise à jour : la chaîne Timestral est fusionnée (#28, #30, paquet `hack.forecast`).** **Blocage restant : les agents tournent en mode démonstration** (`src/hack/agents` absent ; `run.stages.agents` = `stub`, affiché comme tel dans l'interface).
 
 | Critère | Points | État | Estimation actuelle |
 |---|---|---|---|
@@ -67,7 +67,7 @@ Fait le 5 déc. à partir de `main` (51eb8f3), des PR ouvertes et des données L
 ## Priorités d'ici le rendu
 | # | Action | Gain | Qui |
 |---|---|---|---|
-| 1 | Fusionner la chaîne Timestral (#31) → backtest réel, scores MASE / couverture | critères 1 et 3 | lot forecast |
+| 1 | Brancher la chaîne Timestral fusionnée (#28) dans le moteur → backtest réel, scores MASE / couverture dans Langfuse | critères 1 et 3 | lot forecast + api |
 | 2 | Agents réels (#4), au moins le Texas | critère 2 | lot agents |
 | 3 | Prix des modèles Mistral dans Langfuse (coût ≠ 0) | critère 3 | n'importe qui, 5 min |
 | 4 | Fusionner la suite du lot web (noms, décisions compactes, graphes épurés) ; trancher #29 | démo | lot web |
