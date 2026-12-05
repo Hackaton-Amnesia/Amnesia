@@ -43,6 +43,10 @@ def run_backtest(
     series_id: str, horizon: int, *, run_id: str, season: int = 24, model_name: str | None = None
 ) -> dict:
     """Hide last `horizon` points, forecast them, compare with seasonal-naive baseline."""
+    # Imported here: `hack.forecast` imports `metrics` from this module, so a top-level import
+    # would make `import hack.backtest` fail on a circular import.
+    from hack.forecast import forecast_series
+
     model_name = model_name or settings.timestral_model
     df = db.load_series(series_id)
     hist, test = df.iloc[:-horizon], df.iloc[-horizon:]

@@ -42,8 +42,10 @@ def load_m5_calendar() -> pd.DataFrame | None:
 
 
 def _naive(values) -> pd.DatetimeIndex:
-    ts = pd.to_datetime(values, utc=True)
-    return pd.DatetimeIndex(ts.tz_convert("UTC").tz_localize(None).normalize())
+    # DatetimeIndex d'abord : sur une Series (colonne `date` lue dans ClickHouse), `tz_convert`
+    # s'applique à l'index de la Series et lève « index is not a valid DatetimeIndex ».
+    ts = pd.DatetimeIndex(pd.to_datetime(values, utc=True))
+    return ts.tz_convert("UTC").tz_localize(None).normalize()
 
 
 def _snap_column(calendar: pd.DataFrame, state: str) -> str | None:
