@@ -199,11 +199,15 @@ function RunTabs({ runId, run }: { runId: string; run: Run }) {
   );
 
   return (
-    <Tabs defaultValue="frise">
+    <Tabs defaultValue="langfuse">
       <TabsList>
+        <TabsTrigger value="langfuse">
+          <ActivityIcon />
+          Traces Langfuse (réelles)
+        </TabsTrigger>
         <TabsTrigger value="frise">
           <ChartGanttIcon />
-          Frise
+          Frise de l’exécution
         </TabsTrigger>
         <TabsTrigger value="graphe">
           <NetworkIcon />
@@ -216,10 +220,6 @@ function RunTabs({ runId, run }: { runId: string; run: Run }) {
         <TabsTrigger value="consignes">
           <MessageSquareTextIcon />
           Consignes
-        </TabsTrigger>
-        <TabsTrigger value="langfuse">
-          <ActivityIcon />
-          Langfuse (en direct)
         </TabsTrigger>
       </TabsList>
 

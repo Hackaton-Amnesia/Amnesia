@@ -16,6 +16,8 @@ import {
   buildAlternatives,
   buildChecks,
   buildHeadline,
+  buildKeyFacts,
+  buildShortHeadline,
   buildHumanDecision,
   buildSteps,
   seriesIdOf,
@@ -62,7 +64,9 @@ export function useDecisionStoryState(actionId: string | null): DecisionStorySta
   const itemId = action?.payload.item_id;
   const storesKey = stores.join(',');
   // useQueries returns a new array each render: key the memo on the data it carries.
-  const itemsSig = itemQueries.map((q) => `${q.dataUpdatedAt}:${q.isLoading}:${q.isError}`).join('|');
+  const itemsSig = itemQueries
+    .map((q) => `${q.dataUpdatedAt}:${q.isLoading}:${q.isError}`)
+    .join('|');
   const items = useMemo(() => {
     const out: Record<string, StoreItemLookup> = {};
     stores.forEach((s, i) => {
@@ -87,9 +91,14 @@ export function useDecisionStoryState(actionId: string | null): DecisionStorySta
       items,
     };
     const humanDecision = buildHumanDecision(action);
+    const key = buildKeyFacts(inputs);
     return {
       action,
       headline: buildHeadline(action),
+      shortHeadline: buildShortHeadline(action),
+      keyFacts: key.facts,
+      stockoutDays: key.stockoutDays,
+      metrics: key.metrics,
       agent: action.payload.proposed_by,
       steps: buildSteps(inputs, humanDecision),
       checks: buildChecks(inputs),
@@ -97,7 +106,17 @@ export function useDecisionStoryState(actionId: string | null): DecisionStorySta
       humanDecision,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [action, run, trace.data, trace.isLoading, trace.isError, forecast.data, forecast.isLoading, forecast.isError, items]);
+  }, [
+    action,
+    run,
+    trace.data,
+    trace.isLoading,
+    trace.isError,
+    forecast.data,
+    forecast.isLoading,
+    forecast.isError,
+    items,
+  ]);
 
   return {
     story,

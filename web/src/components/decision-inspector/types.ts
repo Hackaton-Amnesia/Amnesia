@@ -4,13 +4,7 @@
 import type { Action } from '@/lib/types';
 
 export type StoryStepKind =
-  | 'signal'
-  | 'forecast'
-  | 'backtest'
-  | 'generation'
-  | 'tool'
-  | 'proposal'
-  | 'human';
+  'signal' | 'forecast' | 'backtest' | 'generation' | 'tool' | 'proposal' | 'human';
 
 /** 'missing' = the API does not serve this piece yet; 'stub' = placeholder content from the engine. */
 export type StoryStepStatus = 'ok' | 'warn' | 'error' | 'missing' | 'loading' | 'stub';
@@ -70,7 +64,13 @@ export interface HumanDecision {
 export type DecisionStory = {
   action: Action;
   headline: string;
+  /** One short line for the header (full labels and ids in `headline`). */
+  shortHeadline: string;
   agent: string;
+  /** Above-the-fold numbers (max 3), days to stockout, backtest summary. */
+  keyFacts: StoryFact[];
+  stockoutDays: number | null;
+  metrics: string | null;
   steps: StoryStep[];
   checks: PolicyCheck[];
   alternatives: Alternative[];

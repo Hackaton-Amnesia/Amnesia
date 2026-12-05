@@ -7,7 +7,13 @@ import { EyeIcon, PauseIcon, PlayIcon, RotateCcwIcon, SearchIcon, XIcon } from '
 import { agentLabel } from '@/components/agents/format';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Toggle } from '@/components/ui/toggle';
 import { ACTION_STATUS_LABELS, STATE_LABELS, STATES } from '@/lib/constants';
 import type { ActionKind, ActionStatus, StateId } from '@/lib/types';
@@ -64,7 +70,10 @@ export function FilterBar({
         label="Agent"
         value={filters.agent}
         onChange={(v) => set('agent', v)}
-        options={[{ value: 'all', label: 'Tous les agents' }, ...agents.map((a) => ({ value: a, label: agentLabel(a) }))]}
+        options={[
+          { value: 'all', label: 'Tous les agents' },
+          ...agents.map((a) => ({ value: a, label: agentLabel(a) })),
+        ]}
       />
       <FilterSelect<ActionKind | 'all'>
         label="Type"
@@ -82,17 +91,22 @@ export function FilterBar({
         onChange={(v) => set('status', v)}
         options={[
           { value: 'all', label: 'Tous les statuts' },
-          ...(['pending', 'approved', 'rejected', 'executed_sandbox', 'superseded'] as const).map((s) => ({
-            value: s,
-            label: ACTION_STATUS_LABELS[s],
-          })),
+          ...(['pending', 'approved', 'rejected', 'executed_sandbox', 'superseded'] as const).map(
+            (s) => ({
+              value: s,
+              label: ACTION_STATUS_LABELS[s],
+            }),
+          ),
         ]}
       />
       <FilterSelect<StateId | 'all'>
         label="État"
         value={filters.state}
         onChange={(v) => set('state', v)}
-        options={[{ value: 'all', label: 'Tous les États' }, ...STATES.map((s) => ({ value: s, label: STATE_LABELS[s] }))]}
+        options={[
+          { value: 'all', label: 'Tous les États' },
+          ...STATES.map((s) => ({ value: s, label: STATE_LABELS[s] })),
+        ]}
       />
       <label className="flex flex-col gap-1">
         <span className="text-xs font-medium text-muted-foreground">Produit</span>
@@ -101,7 +115,7 @@ export function FilterBar({
           <Input
             value={filters.search}
             onChange={(e) => set('search', e.target.value)}
-            placeholder="item_id, ex. HOUSEHOLD_1"
+            placeholder="Produit ou id, ex. Désodorisant, HOUSEHOLD_1"
             className="h-9 w-56 pl-8 font-mono text-sm"
           />
         </span>
@@ -121,7 +135,8 @@ export function FilterBar({
         </Button>
       )}
       <span className="num ml-auto self-center text-sm text-muted-foreground">
-        {counts.shown} / {counts.total} décision{counts.total > 1 ? 's' : ''} affichée{counts.shown > 1 ? 's' : ''}
+        {counts.shown} / {counts.total} décision{counts.total > 1 ? 's' : ''} affichée
+        {counts.shown > 1 ? 's' : ''}
       </span>
     </div>
   );
@@ -193,9 +208,10 @@ export function ReplayBar({
       </div>
       {active && (
         <div className="flex min-h-8 items-center gap-2 text-lg font-semibold">
-          {last && last.actor !== 'human' && last.actor !== 'sandbox' && last.actor !== 'forecast_chain' && (
-            <AgentBadge agent={last.actor} />
-          )}
+          {last &&
+            last.actor !== 'human' &&
+            last.actor !== 'sandbox' &&
+            last.actor !== 'forecast_chain' && <AgentBadge agent={last.actor} />}
           <span>
             {done
               ? 'Fin de l’exécution : toutes les décisions sont affichées.'
