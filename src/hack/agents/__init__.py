@@ -141,6 +141,14 @@ def run_states(run_id: str, states=STATES) -> dict[str, dict]:
     return out
 
 
+def _sent(transfer: dict, proposed_key: str) -> float:
+    """Units an approved transfer really moves: what the human signed off (`qty_decided`, set
+    by the API: the q90 on a plain approval, the human's figure on an edit). Without a recorded
+    decision, the agent's proposed quantity for that quantile."""
+    decided = transfer.get("qty_decided")
+    return float(decided) if decided is not None else float(transfer[proposed_key])
+
+
 @observe(name="agent.supervisor")
 def run_supervisor(run_id: str) -> dict:
     agent = "supervisor"
@@ -167,8 +175,8 @@ def run_supervisor(run_id: str) -> dict:
             if t["status"] == "approved"
             and (t["to_store"], t["item_id"]) == (n["store_id"], n["item_id"])
         ]
-        med = -n["gap_median"] - sum(t["qty_median"] for t in moved)
-        q90 = -n["gap_q90"] - sum(t["qty_q90"] for t in moved)
+        med = -n["gap_median"] - sum(_sent(t, "qty_median") for t in moved)
+        q90 = -n["gap_q90"] - sum(_sent(t, "qty_q90") for t in moved)
         if med > 0:
             moved_q90 = sum(t["qty_q90"] for t in moved)
             remaining[(n["store_id"], n["item_id"])] = (n, med, max(q90, med), moved_q90)
