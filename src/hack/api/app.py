@@ -13,7 +13,18 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from hack.api import views
 from hack.api.mock import MockEngine
-from hack.api.models import Action, DecisionIn, Forecast, Run, RunCreate, RunCreated, RunSummary
+from hack.api.models import (
+    Action,
+    DecisionIn,
+    Forecast,
+    InstructionsIn,
+    Run,
+    RunCreate,
+    RunCreated,
+    RunSummary,
+)
+from hack.harness import steering
+from hack.tracing import langfuse
 
 app = FastAPI(title="Amnesia API", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
@@ -163,3 +174,36 @@ def rerun_agent(run_id: str, agent: str, body: dict) -> dict:
 def trace_graph(run_id: str) -> dict:
     """The Langfuse tree of the run (agents, model calls, tool calls) with deep links."""
     return engine().trace_graph(_run_or_404(run_id))
+
+
+@app.get("/runs/{run_id}/trace/{observation_id}")
+def trace_observation(run_id: str, observation_id: str) -> dict:
+    """What one node of the trace received and produced: prompt, tool arguments, result."""
+    try:
+        return engine().observation(_run_or_404(run_id), observation_id)
+    except LookupError:
+        raise HTTPException(404, f"unknown observation: {observation_id}") from None
+
+
+def _agent_or_404(agent: str) -> str:
+    if agent not in steering.AGENTS:
+        raise HTTPException(404, f"unknown agent: {agent}")
+    return agent
+
+
+@app.get("/agents/{agent}/instructions")
+def get_instructions(agent: str) -> dict:
+    """Standing instructions of one agent (issue #5). Version 0 = none yet."""
+    return steering.get_instructions(_agent_or_404(agent))
+
+
+@app.put("/agents/{agent}/instructions")
+def put_instructions(agent: str, body: InstructionsIn) -> dict:
+    """Added to the agent's system prompt from its next model call on, and traced with it."""
+    saved = steering.put_instructions(_agent_or_404(agent), body.text, body.by)
+    langfuse.create_event(
+        name=f"instructions:{agent}",
+        input={"text": saved["text"], "by": saved["by"]},
+        metadata={"version": saved["version"]},
+    )
+    return saved
