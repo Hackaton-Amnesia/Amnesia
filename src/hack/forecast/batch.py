@@ -8,7 +8,6 @@ import pandas as pd
 from hack import db
 from hack.forecast.calendar import known_covariates
 from hack.forecast.model import size_of, to_numpy
-from hack.forecast.stores import append_predictions, horizon_days_for
 from hack.tracing import observe, trace_id
 
 LEVELS_NEEDED = (0.1, 0.5, 0.9)
@@ -80,14 +79,12 @@ def forecast_batch(
     model_size = size_of(model_name)
     lengths = [horizon, *[p for p in prefixes if 0 < p < horizon]]
     rows: list[dict] = []
-    store_rows: list[dict] = []
     summaries: list[dict] = []
 
     for i, group in enumerate(groups):
         ts = pd.to_datetime(pd.Series(group["ts"]), utc=True)
         future = _future_index(ts.iloc[-1], horizon, freq)
         median = quantiles[i, :, i50]
-        q10 = quantiles[i, :, i10]
         q90 = quantiles[i, :, i90]
         context_end = ts.iloc[-1].to_pydatetime()
         context_length = int(np.isfinite(matrix[i]).sum())
@@ -96,7 +93,6 @@ def forecast_batch(
             forecast_id = db.new_id()
             if length == horizon:
                 full_id = forecast_id
-            horizon_days = horizon_days_for(freq, length)
             for step in range(length):
                 point = {
                     "forecast_id": forecast_id,
@@ -116,30 +112,6 @@ def forecast_batch(
                     "trace_id": tid,
                 }
                 rows.append(point)
-                if purpose == "live":
-                    store_rows.append(
-                        {
-                            "run_id": run_id,
-                            "series_id": group["series_id"],
-                            "item_id": group.get("item_id", ""),
-                            "cat_id": group.get("cat_id", ""),
-                            "dept_id": group.get("dept_id", ""),
-                            "state_id": group.get("state_id", ""),
-                            "store_id": group["store_id"],
-                            "horizon_days": horizon_days,
-                            "step": step + 1,
-                            "ts": future[step].to_pydatetime(),
-                            "median": float(median[step]),
-                            "q10": float(q10[step]),
-                            "q90": float(q90[step]),
-                            "forecast_id": forecast_id,
-                            "model_name": model_name,
-                            "model_size": model_size,
-                            "purpose": "live",
-                            "predicted_at": made_at,
-                            "updated_at": made_at,
-                        }
-                    )
         summaries.append(
             {
                 **{key: group.get(key, "") for key in _GROUP_KEYS},
@@ -153,5 +125,4 @@ def forecast_batch(
             }
         )
     db.insert_rows("forecasts", rows)
-    append_predictions(store_rows)
     return summaries
