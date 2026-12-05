@@ -188,7 +188,7 @@ export function NodeCard({
     body = (
       <>
         <p className="text-sm text-muted-foreground">
-          Commandes fournisseur proposées par le superviseur, signées par l’humain n°2.
+          Commandes proposées par le superviseur.
         </p>
         <DecisionList list={decisions.filter((d) => d.kind === 'order')} onDecision={onDecision} />
       </>

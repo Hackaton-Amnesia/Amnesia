@@ -124,7 +124,7 @@ export function nodeSentence(n: FlowNode): string {
 
 /** One-sentence caption: what this graph really shows. */
 export const FLOW_GRAPH_CAPTION =
-  'Chaque flèche est une décision proposée par un agent : un transfert de stock entre deux magasins du même État, ou une commande au fournisseur (en haut). Couleur = statut (en attente, approuvée, refusée), pointillé = prévision peu fiable. Survolez une flèche pour la lire, cliquez pour voir pourquoi et décider.';
+  'Une flèche = une décision proposée. Cliquez pour décider.';
 
 type StoreNodeData = { node: FlowNode };
 type GroupNodeData = { label: string; state: StateId };
@@ -487,7 +487,7 @@ function SupplierNode({ data }: NodeProps<SupplierRFNode>) {
       <div className="flex flex-col">
         <span className="text-lg leading-tight font-semibold">{data.node.label}</span>
         <span className="text-xs text-muted-foreground">
-          Commandes au fournisseur, proposées par le superviseur
+          Commandes proposées par le superviseur
         </span>
       </div>
       <Handles />
@@ -501,7 +501,7 @@ function StateGroupNode({ data }: NodeProps<GroupRFNode>) {
       <GroupNode
         label={
           <span className="text-sm font-medium text-muted-foreground">
-            {STATE_LABELS[data.state] ?? data.label} — transferts possibles entre ces magasins
+            {STATE_LABELS[data.state] ?? data.label}
           </span>
         }
         position="bottom-left"
@@ -754,7 +754,7 @@ function FlowGraphLegendBody({ className }: { className?: string }) {
       <span className="inline-flex items-center gap-1.5">
         <FactoryIcon className="size-4" /> Commande fournisseur
       </span>
-      <span>Survol d’une flèche = agent, produit, quantité médiane et q90, statut</span>
+      <span>Survolez une flèche pour le détail</span>
     </div>
   );
 }

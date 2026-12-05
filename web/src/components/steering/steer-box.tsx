@@ -20,7 +20,7 @@ import { formatDateTime, steeringSuggestions } from './steering-utils';
 
 const PLACEHOLDER = 'Une consigne ou une question pour l’agent…';
 const INPUT_HINT =
-  'Entrée pour envoyer, Maj + Entrée pour aller à la ligne. Une consigne remplace la proposition par une révision, toujours soumise à votre validation.';
+  'Entrée pour envoyer. Une consigne révise la proposition, qui reste à valider.';
 import { withItemNames } from '@/lib/item-names';
 
 export interface SteerBoxProps {

@@ -99,7 +99,7 @@ export function AlertSummary({
             <StoreText text={top.message} />
           </button>
           <span className="text-sm text-muted-foreground">
-            Détectée automatiquement, sans question posée
+            Détectée automatiquement
             {sorted.length > 1 &&
               ` · ${sorted.length - 1} autre${sorted.length > 2 ? 's' : ''} alerte${sorted.length > 2 ? 's' : ''}`}
           </span>

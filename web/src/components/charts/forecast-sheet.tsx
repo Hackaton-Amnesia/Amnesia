@@ -41,7 +41,6 @@ function Metric({ label, value, hint }: { label: string; value: string; hint?: s
 
 export function BacktestSummary({
   data,
-  reliability,
 }: {
   data: ForecastResponse;
   reliability?: Reliability;
@@ -90,10 +89,7 @@ export function BacktestSummary({
         />
       </div>
       <p className="text-xs text-muted-foreground">
-        Backtest : la prévision a été refaite sans voir les {m.nDays} derniers jours, puis comparée
-        aux ventes réelles.
-        {reliability &&
-          ' Le verdict de fiabilité vient de la chaîne de prévision (MASE et couverture q10–q90).'}
+        Backtest : prévision refaite sans voir les {m.nDays} derniers jours, puis comparée au réel.
       </p>
     </div>
   );
@@ -105,8 +101,7 @@ export function UnreliableNotice({ className }: { className?: string }) {
       <CircleAlertIcon />
       <AlertTitle>Prévision pas fiable — l’agent reste prudent</AlertTitle>
       <AlertDescription>
-        Sur la fenêtre de backtest, le modèle se trompe trop ou sa fourchette ne couvre pas les
-        ventes réelles. Aucun transfert agressif n’est proposé sur ce produit.
+        Le modèle se trompe trop sur ce produit : aucun transfert agressif n’est proposé.
       </AlertDescription>
     </Alert>
   );
@@ -147,7 +142,7 @@ export function ForecastSheet({
           </SheetTitle>
           <SheetDescription>
             {description ??
-              `Demande prévue sur ${horizon === 28 ? '28 jours' : '13 semaines'} : médiane et fourchette q10–q90, avec la zone de backtest.`}
+              `Demande prévue sur ${horizon === 28 ? '28 jours' : '13 semaines'}.`}
           </SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-5 px-4 pb-6">

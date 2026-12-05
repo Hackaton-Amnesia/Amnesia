@@ -83,8 +83,7 @@ export function MapLegend({ className }: { className?: string }) {
             <Line color="#475569" dash="5 5" label="Prévision à surveiller / pas fiable" />
           </ul>
           <p className="text-muted-foreground">
-            Épaisseur = quantité médiane. Survolez une flèche pour lire l’agent, le produit, la
-            quantité et le q90.
+            Épaisseur = quantité médiane. Survolez une flèche pour le détail.
           </p>
           <ul className="flex flex-col gap-1">
             <Dot color="#dc2626" label="Magasin en besoin (taille = risque)" />

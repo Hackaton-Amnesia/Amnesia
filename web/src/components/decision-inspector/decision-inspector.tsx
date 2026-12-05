@@ -257,7 +257,7 @@ function InspectorBody({
       {/* 2 bis. Timestral forecast, always visible */}
       <section className="flex flex-col gap-1" aria-label="Prévision Timestral">
         <h3 className="text-xs font-medium text-muted-foreground">
-          Prévision Timestral : historique, médiane et fourchette q10–q90, zone de backtest
+          Prévision Timestral
         </h3>
         {forecastStub && <StubNote>{FORECAST_STUB_NOTE}</StubNote>}
         <MiniForecast

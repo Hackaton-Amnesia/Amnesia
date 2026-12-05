@@ -14,6 +14,12 @@ import { ApiError, chatWithOrchestrator, IS_MOCK, type OrchestratorReply } from 
 import { DEFAULT_DECIDER } from '@/lib/constants';
 
 import { LightMarkdown } from './light-markdown';
+import { itemShortName } from '@/lib/item-names';
+
+/** Les identifiants de produit (FOODS_3_090) deviennent des noms lisibles dans les réponses. */
+function withProductNames(text: string): string {
+  return text.replace(/\b(FOODS|HOBBIES|HOUSEHOLD)_\d_\d{3}\b/g, (id) => itemShortName(id));
+}
 
 const MAX_LEN = 2000;
 
@@ -71,11 +77,10 @@ export function OrchestratorPage() {
       <header className="min-w-0">
         <h1 className="text-2xl font-semibold">Orchestrateur</h1>
         <p className="text-sm text-muted-foreground">
-          Posez une question sur l’exécution : état, agents, alertes, transferts, commandes, stock,
-          prévisions.
+          Posez une question sur l’exécution en cours.
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          L’orchestrateur lit les données ; il ne peut rien approuver ni refuser.
+          Lecture seule : il ne décide rien.
         </p>
       </header>
 
@@ -172,7 +177,7 @@ function OrchestratorChat({ runId }: { runId: string }) {
                   <BotIcon className="size-3.5" aria-hidden />
                 </span>
                 <span className="inline-flex items-center gap-1.5 rounded-2xl rounded-tl-sm border bg-background px-3 py-2 text-sm text-muted-foreground">
-                  L’orchestrateur lit les données de l’exécution (jusqu’à 20 secondes)
+                  Lecture des données
                   <span className="inline-flex gap-0.5" aria-hidden>
                     {[0, 150, 300].map((d) => (
                       <span
@@ -222,7 +227,7 @@ function OrchestratorChat({ runId }: { runId: string }) {
             Envoyer
           </Button>
         </div>
-        <p className="text-xs text-muted-foreground">Entrée pour envoyer, Maj + Entrée pour aller à la ligne.</p>
+        <p className="text-xs text-muted-foreground">Entrée pour envoyer.</p>
       </form>
     </section>
   );
@@ -252,11 +257,11 @@ function AssistantBubble({ turn }: { turn: Turn }) {
         Orchestrateur
       </span>
       <div className="rounded-2xl rounded-tl-sm border bg-background px-3 py-2 text-sm shadow-xs">
-        <LightMarkdown text={turn.content} />
+        <LightMarkdown text={withProductNames(turn.content)} />
       </div>
       {meta && (
         <p className="text-[11px] text-muted-foreground">
-          {read.length > 0 ? `A lu : ${read.join(', ')}` : 'Aucune donnée lue'}
+          {read.length > 0 ? `Source : ${read.join(', ')}` : 'Aucune donnée lue'}
           {meta.cost_usd != null && <span className="num"> · {usd.format(meta.cost_usd)}</span>}
         </p>
       )}

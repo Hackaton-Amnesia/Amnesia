@@ -163,7 +163,7 @@ function DecisionBody({ action, run, onDone }: { action: Action; run: Run; onDon
             unit="unités"
           />
           <span className="text-xs text-muted-foreground">
-            La médiane couvre la demande prévue une fois sur deux ; le q90 couvre 9 cas sur 10.
+            Médiane : 1 cas sur 2. q90 : 9 cas sur 10.
           </span>
         </section>
 
@@ -285,7 +285,7 @@ function DecisionBody({ action, run, onDone }: { action: Action; run: Run; onDon
           </div>
         )}
         <p className="text-xs text-muted-foreground">
-          Rien ne part sans votre signature. Une action approuvée est exécutée dans un bac à sable.
+          Rien ne part sans votre signature.
         </p>
       </SheetFooter>
     </>

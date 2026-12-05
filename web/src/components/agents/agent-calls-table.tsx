@@ -274,8 +274,7 @@ export function AgentCallsTable({
           <DialogHeader>
             <DialogTitle>Relancer {target ? agentLabel(target.agent) : ''}</DialogTitle>
             <DialogDescription>
-              L’agent refait son travail sur les mêmes données. La nouvelle exécution est tracée
-              dans Langfuse.
+              L’agent refait son travail sur les mêmes données.
             </DialogDescription>
           </DialogHeader>
           <div role="radiogroup" aria-label="Modèle" className="grid gap-2 sm:grid-cols-2">

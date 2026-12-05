@@ -102,7 +102,7 @@ function AlertBanner({
           <StateBadge state={alert.state_id} full />
           <span className="num">{alert.store_ids.join(', ')}</span>
           <ReliabilityBadge reliability={alert.reliability} />
-          <span>Détecté par la chaîne de prévision, sans question posée</span>
+          <span>Détecté automatiquement</span>
         </span>
       </div>
       <span className="hidden shrink-0 items-center gap-1 text-sm font-medium text-primary sm:inline-flex">

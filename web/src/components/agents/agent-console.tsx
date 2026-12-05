@@ -28,7 +28,7 @@ export function AgentConsole() {
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold">Agents</h1>
           <p className="text-sm text-muted-foreground">
-            Ce que chaque agent a fait pendant l’exécution, tracé dans Langfuse.
+            Ce que chaque agent a fait, tracé dans Langfuse.
           </p>
         </div>
         <RunLauncher runId={runId} run={run} onRun={setRunId} />
@@ -189,7 +189,7 @@ function RunTabs({ runId, run }: { runId: string; run: Run }) {
 
       <TabsContent value="frise" className="flex flex-col gap-3">
         <p className="text-sm text-muted-foreground">
-          Une ligne par étape ; les validations humaines sont compressées.
+          Une ligne par étape.
         </p>
         <AgentTimeline steps={run.timeline} running={running} />
       </TabsContent>
@@ -203,7 +203,7 @@ function RunTabs({ runId, run }: { runId: string; run: Run }) {
 
       <TabsContent value="consignes" className="flex flex-col gap-3">
         <p className="max-w-[68ch] text-sm text-muted-foreground">
-          Ajoutées au prompt système de l’agent dès la prochaine exécution.
+          Appliquées à la prochaine exécution.
         </p>
         <AgentInstructionsPanel />
       </TabsContent>
