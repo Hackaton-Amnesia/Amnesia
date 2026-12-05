@@ -171,9 +171,7 @@ def _score_backtests(
         "n_series": len(scored),
         "seasonal_naive_mase": _mean(naive_mases),
     }
-    for name in ("mase", "coverage_80"):
-        if np.isfinite(summary[name]):
-            langfuse.score_current_trace(name=name, value=summary[name])
+    # Scores Langfuse : postés une seule fois, par le moteur (api/engine.py).
     return summary, labels
 
 
