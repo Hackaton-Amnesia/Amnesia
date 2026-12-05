@@ -5,7 +5,7 @@ Un lot par personne. Chacun a **son dossier**, sa branche `lot/<nom>` et sa comm
 | Lot | Dossier | Fichier SQL | Points visés | Pris par |
 |---|---|---|---|---|
 | `data` | `src/hack/data/` | `sql/data.sql` | ClickHouse à l'échelle (15) | à choisir |
-| `forecast` | `src/hack/pipeline/` | `sql/pipeline.sql` | prévision (25) | à choisir |
+| `forecast` | `src/hack/forecast/` | `sql/pipeline.sql` | prévision (25) | à choisir |
 | `agents` | `src/hack/agents/` | — | multi-agents (25) | à choisir |
 | `api` | `src/hack/api/` | `sql/api.sql` | observabilité (20) | à choisir |
 | `web` | `web/` | — | décision et impact (15), et la démo | à choisir |
@@ -36,11 +36,11 @@ Pour prendre un lot : écrire son prénom dans le tableau, créer le ticket GitH
 
 ## lot/forecast — la chaîne de prévision
 
-**Dossier** : `src/hack/pipeline/`, `sql/pipeline.sql` · **Vérification** : `make lint` et `uv run pytest tests/test_pipeline.py -q`
+**Dossier** : `src/hack/forecast/`, `sql/pipeline.sql` · **Vérification** : `make lint` et `uv run pytest tests/test_forecast.py -q`
 
 **Ce que ça fait marcher** : pour une date donnée, toutes les séries choisies sont prévues par Timestral, le backtest dit de combien on se trompe, et chaque produit de chaque magasin reçoit un signal : besoin, excédent ou rien.
 
-**Coutures** — consomme `data.select_series`, `inventory`. Expose `pipeline.run(run_id, as_of, states, top_n)`, `pipeline.reliability(...)`, table `signals`. Écrit `forecasts`, `backtests`. Réutilise `hack.forecast` et `hack.backtest`.
+**Coutures** — consomme `data.select_series`, `inventory`. Expose `forecast.run(run_id, as_of, states, top_n)`, `forecast.reliability(...)`, table `signals`. Écrit `forecasts`, `backtests`. Réutilise `hack.backtest` et `forecast_series`.
 
 - [ ] Poids Timestral téléchargés ; la durée d'une prévision de 28 jours sur 100 séries est collée dans le ticket
 - [ ] Prévision **par lots** (plusieurs séries par appel), pas une série à la fois
@@ -76,7 +76,7 @@ Pour prendre un lot : écrire son prénom dans le tableau, créer le ticket GitH
 
 **Ce que ça fait marcher** : une exécution se lance d'un appel, s'arrête aux deux points d'approbation, reprend après décision, et tout se retrouve dans une seule trace Langfuse avec son coût.
 
-**Coutures** — expose les routes de `AGENTS.md` §5.4 et la table `runs`. Consomme `pipeline.run`, `agents.run_state`, `agents.run_supervisor`, `hack.actions.decide`.
+**Coutures** — expose les routes de `AGENTS.md` §5.4 et la table `runs`. Consomme `forecast.run`, `agents.run_state`, `agents.run_supervisor`, `hack.actions.decide`.
 
 - [ ] **En premier (30 min)** : toutes les routes répondent avec des données factices réalistes, pour débloquer le lot `web` ; `make api` lance le serveur
 - [ ] L'exécution suit les statuts du §3 et ne dépasse jamais un point d'arrêt sans décision

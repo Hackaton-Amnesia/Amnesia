@@ -31,6 +31,9 @@ data-load:     ## lot data : copie M5 (m5_sales ou Hugging Face) dans raw_series
 	uv run python -c "from hack import data; print(data.load_m5($(or $(N),None)))"
 data-inventory: ## lot data : stock simulé à AS_OF (ex. make data-inventory AS_OF=2016-04-24)
 	uv run python -c "import datetime as d; from hack import data; print(data.build_inventory(d.date.fromisoformat('$(AS_OF)')))"
+.PHONY: pipeline-schema
+pipeline-schema: ## lot forecast : table signals
+	uv run python -c "from hack.forecast import init_schema; init_schema(); print('forecast schema ok')"
 api:           ## web API on http://localhost:8000 (docs: /docs). Mock data by default (HACK_ENGINE=mock)
 	uv run uvicorn hack.api.app:app --reload --port 8000
 api-real:      ## same API on the real engine: ClickHouse + Langfuse (needs .env). Stubs fill in for missing lots

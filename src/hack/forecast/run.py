@@ -1,0 +1,296 @@
+"""Chaîne de prévision : sélection SQL, Timestral par lots, backtest, signaux."""
+
+import time
+from datetime import date
+
+import numpy as np
+import pandas as pd
+
+from hack import db
+from hack.backtest import metrics
+from hack.config import settings
+from hack.data import select_series
+from hack.forecast.batch import chunks, forecast_batch
+from hack.forecast.calendar import load_m5_calendar
+from hack.forecast.model import load_model
+from hack.forecast.schema import init_schema
+from hack.forecast.signals import (
+    DAILY_HORIZON,
+    LIVE_DAILY_PREFIXES,
+    SEASON_DAYS,
+    WEEKLY_HORIZON_DAYS,
+    WEEKLY_STEPS,
+    days_to_stockout,
+    reliability_label,
+    signal_kind,
+)
+from hack.tracing import langfuse, observe
+
+_META = ("series_id", "state_id", "store_id", "cat_id", "dept_id", "item_id")
+
+
+def _groups(frame: pd.DataFrame) -> list[dict]:
+    if frame.empty:
+        return []
+    groups = []
+    for series_id, part in frame.groupby("series_id", sort=True):
+        part = part.sort_values("ts")
+        row = part.iloc[0]
+        groups.append(
+            {
+                "series_id": series_id,
+                "state_id": row.state_id,
+                "store_id": row.store_id,
+                "cat_id": row.cat_id,
+                "dept_id": row.dept_id,
+                "item_id": row.item_id,
+                "ts": part["ts"].to_numpy(),
+                "value": part["value"].to_numpy(dtype=np.float64),
+            }
+        )
+    return groups
+
+
+def _select(states: list[str] | None, as_of: date, top_n: int, freq: str) -> pd.DataFrame:
+    chosen = states or [None]
+    frames = [select_series(state, None, as_of, top_n, level="item", freq=freq) for state in chosen]
+    frames = [frame for frame in frames if not frame.empty]
+    if not frames:
+        return pd.DataFrame(columns=list(_META) + ["ts", "value"])
+    return pd.concat(frames, ignore_index=True)
+
+
+def _clear_run(run_id: str) -> None:
+    params = {"run_id": run_id}
+    for table in ("signals", "forecasts", "backtests"):
+        db.client().command(
+            f"ALTER TABLE {db.T}.{table} DELETE WHERE run_id = {{run_id:String}}",
+            parameters=params,
+            settings={"mutations_sync": 2},
+        )
+
+
+def _inventory(as_of: date) -> dict[tuple[str, str], float]:
+    rows = (
+        db.client()
+        .query(
+            f"""
+        SELECT store_id, item_id, on_hand
+        FROM {db.T}.inventory FINAL
+        WHERE as_of = {{as_of:Date}} AND source = 'synthetic'
+        """,
+            parameters={"as_of": as_of},
+        )
+        .result_rows
+    )
+    return {(store, item): float(on_hand) for store, item, on_hand in rows}
+
+
+def _split_holdout(group: dict, horizon: int) -> tuple[dict, np.ndarray] | None:
+    if len(group["value"]) <= horizon:
+        return None
+    context = {**group, "ts": group["ts"][:-horizon], "value": group["value"][:-horizon]}
+    return context, group["value"][-horizon:]
+
+
+def _score_backtests(
+    run_id: str, model_name: str, scored: list[tuple[dict, np.ndarray, dict]]
+) -> tuple[dict, dict[str, str]]:
+    """scored : (contexte, réel, résumé de prévision). Écrit timestral et le naïf 7 jours."""
+    rows = []
+    labels: dict[str, str] = {}
+    mases, coverages, wqls, naive_mases = [], [], [], []
+    for context, actual, summary in scored:
+        q = summary["quantiles"]
+        levels = summary["levels"]
+        history = np.asarray(context["value"], dtype=np.float64)
+        got = metrics(actual, summary["median"], history, SEASON_DAYS, q, levels)
+        naive_path = np.resize(history[-SEASON_DAYS:], len(actual))
+        naive = metrics(actual, naive_path, history, SEASON_DAYS)
+        cutoff = summary["context_end"]
+        for name, scores in ((model_name, got), ("seasonal_naive", naive)):
+            rows.append(
+                {
+                    "backtest_id": db.new_id(),
+                    "run_id": run_id,
+                    "series_id": context["series_id"],
+                    "model_name": name,
+                    "cutoff": cutoff,
+                    "horizon": DAILY_HORIZON,
+                    **scores,
+                    "created_at": db.now(),
+                    "trace_id": "",
+                }
+            )
+        mases.append(got["mase"])
+        coverages.append(got["coverage_80"])
+        wqls.append(got["wql"])
+        naive_mases.append(naive["mase"])
+        labels[context["series_id"]] = reliability_label(got["mase"], got["coverage_80"])
+    db.insert_rows("backtests", rows)
+
+    def _mean(values: list[float]) -> float:
+        finite = [v for v in values if np.isfinite(v)]
+        return float(np.mean(finite)) if finite else float("nan")
+
+    summary = {
+        "mase": _mean(mases),
+        "wql": _mean(wqls),
+        "coverage_80": _mean(coverages),
+        "n_series": len(scored),
+        "seasonal_naive_mase": _mean(naive_mases),
+    }
+    for name in ("mase", "coverage_80"):
+        if np.isfinite(summary[name]):
+            langfuse.score_current_trace(name=name, value=summary[name])
+    return summary, labels
+
+
+def _signals(
+    run_id: str,
+    as_of: date,
+    live: list[dict],
+    labels: dict[str, str],
+) -> dict[str, int]:
+    stock = _inventory(as_of)
+    counts = {"need": 0, "surplus": 0, "ok": 0}
+    rows = []
+    for item in live:
+        on_hand = stock.get((item["store_id"], item["item_id"]), 0.0)
+        demand_median = float(np.sum(item["median"]))
+        demand_q90 = float(np.sum(item["q90"]))
+        gap_median = on_hand - demand_median
+        kind = signal_kind(gap_median)
+        counts[kind] += 1
+        rows.append(
+            {
+                "run_id": run_id,
+                "state_id": item["state_id"],
+                "store_id": item["store_id"],
+                "cat_id": item["cat_id"],
+                "item_id": item["item_id"],
+                "series_id": item["series_id"],
+                "horizon_days": DAILY_HORIZON,
+                "demand_median": demand_median,
+                "demand_q90": demand_q90,
+                "on_hand": on_hand,
+                "gap_median": gap_median,
+                "gap_q90": on_hand - demand_q90,
+                "kind": kind,
+                "days_to_stockout": days_to_stockout(on_hand, item["median"]),
+                "reliability": labels.get(item["series_id"], "unreliable"),
+                "forecast_id": item["forecast_id"],
+                "created_at": db.now(),
+            }
+        )
+    db.insert_rows("signals", rows)
+    return counts
+
+
+def _forecast_all(groups: list[dict], horizon: int, batch_size: int, **kwargs) -> list[dict]:
+    out: list[dict] = []
+    for batch in chunks(groups, batch_size):
+        out.extend(forecast_batch(list(batch), horizon, **kwargs))
+    return out
+
+
+@observe(name="forecast.run")
+def run(
+    run_id: str,
+    as_of: date,
+    states: list[str] | None = None,
+    top_n: int = 50,
+    *,
+    forecaster=None,
+    batch_size: int = 16,
+    model_name: str | None = None,
+) -> dict:
+    """Prévoit les séries choisies, mesure le backtest, écrit les signaux.
+
+    Quatre fenêtres après `as_of` : lendemain (1 pas), semaine (7 pas quotidiens),
+    mois (28 pas quotidiens) et trimestre (13 pas hebdomadaires, 91 jours).
+    Les signaux et le backtest portent sur les 28 jours. 1 et 7 sont les premiers
+    pas du mois, chacun avec son `forecast_id`. Chaque magasin garde l'historique
+    de ces fenêtres (`pred_{magasin}_h1`, `_h7`, `_h28`, `_h91`), daté par
+    `predicted_at`. Les covariables calendrier (SNAP, 25/12, jours fériés) sont
+    internes à l'appel Timestral.
+    """
+    model_name = model_name or settings.timestral_model
+    model = forecaster if forecaster is not None else load_model(model_name)
+    started = time.perf_counter()
+    init_schema()
+    _clear_run(run_id)
+    calendar = load_m5_calendar()
+
+    daily = _groups(_select(states, as_of, top_n, "D"))
+    forecast_started = time.perf_counter()
+    live = _forecast_all(
+        daily,
+        DAILY_HORIZON,
+        batch_size,
+        run_id=run_id,
+        model=model,
+        model_name=model_name,
+        purpose="live",
+        freq="D",
+        prefixes=LIVE_DAILY_PREFIXES,
+        calendar=calendar,
+    )
+    forecast_s = time.perf_counter() - forecast_started
+
+    contexts = []
+    actuals = []
+    for group in daily:
+        split = _split_holdout(group, DAILY_HORIZON)
+        if split is None:
+            continue
+        context, actual = split
+        contexts.append(context)
+        actuals.append(actual)
+    backcast = _forecast_all(
+        contexts,
+        DAILY_HORIZON,
+        batch_size,
+        run_id=run_id,
+        model=model,
+        model_name=model_name,
+        purpose="backtest",
+        freq="D",
+        calendar=calendar,
+    )
+    by_id = {item["series_id"]: item for item in backcast}
+    scored = [
+        (context, actual, by_id[context["series_id"]])
+        for context, actual in zip(contexts, actuals, strict=True)
+        if context["series_id"] in by_id
+    ]
+    backtest, labels = _score_backtests(run_id, model_name, scored)
+    counts = _signals(run_id, as_of, live, labels)
+
+    weekly = _groups(_select(states, as_of, top_n, "W"))
+    _forecast_all(
+        weekly,
+        WEEKLY_STEPS,
+        batch_size,
+        run_id=run_id,
+        model=model,
+        model_name=model_name,
+        purpose="live",
+        freq="7D",
+        calendar=calendar,
+    )
+
+    result = {
+        "run_id": run_id,
+        "as_of": as_of.isoformat(),
+        "n_series_daily": len(daily),
+        "n_series_weekly": len(weekly),
+        "forecast_s": forecast_s,
+        "elapsed_s": time.perf_counter() - started,
+        "backtest": backtest,
+        "signals": counts,
+        "horizon_days": DAILY_HORIZON,
+        "weekly_horizon_days": WEEKLY_HORIZON_DAYS,
+    }
+    langfuse.update_current_span(output=result)
+    return result
