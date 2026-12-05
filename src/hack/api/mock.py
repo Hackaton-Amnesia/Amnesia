@@ -12,6 +12,7 @@ import uuid
 import zlib
 from datetime import UTC, date, datetime, timedelta
 
+from hack.api.impact import compute_impact
 from hack.api.kpis import MockKpis
 from hack.api.models import (
     Action,
@@ -180,6 +181,7 @@ class MockEngine:
             run.status = "done"
         run.timeline = self._timeline(run, now)
         run.cost_usd = round(sum(s.cost_usd for s in run.timeline), 4)
+        run.impact = compute_impact(run)  # sans prix : aucun prix n'est inventé
         run.updated_at = now
         return run
 
