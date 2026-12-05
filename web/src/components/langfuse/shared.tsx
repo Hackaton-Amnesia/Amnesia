@@ -4,16 +4,13 @@
 import {
   BotIcon,
   CircleDotIcon,
-  ClockIcon,
   FolderTreeIcon,
-  KeyRoundIcon,
   SparklesIcon,
   WrenchIcon,
   ZapIcon,
   type LucideIcon,
 } from 'lucide-react';
 
-import { agentHex } from '@/components/decision-inspector/agent-badge';
 import { EmptyState, ErrorState } from '@/components/shared/states';
 import { cn } from '@/lib/utils';
 
@@ -27,16 +24,27 @@ export interface TypeMeta {
   hex: string;
 }
 
+// Restrained palette: ink for structure, ONE accent (signal) for LLM generations, muted for the
+// rest. Status colour (destructive) is reserved for errors, applied by the callers.
+const INK = 'var(--foreground)';
+const MUTED = 'var(--muted-foreground)';
+const NEUTRAL_CLS = 'text-muted-foreground';
+
 export const TYPE_META: Record<string, TypeMeta> = {
-  AGENT: { label: 'Agent', icon: BotIcon, className: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-300', hex: '#4f46e5' },
-  GENERATION: { label: 'Génération LLM', icon: SparklesIcon, className: 'bg-violet-500/10 text-violet-600 dark:text-violet-300', hex: '#7c3aed' },
-  TOOL: { label: 'Outil', icon: WrenchIcon, className: 'bg-sky-500/10 text-sky-600 dark:text-sky-300', hex: '#0284c7' },
-  SPAN: { label: 'Étape (span)', icon: FolderTreeIcon, className: 'bg-slate-500/10 text-slate-600 dark:text-slate-300', hex: '#64748b' },
-  EVENT: { label: 'Événement', icon: ZapIcon, className: 'bg-amber-500/10 text-amber-600 dark:text-amber-300', hex: '#d97706' },
-  OTHER: { label: 'Autre', icon: CircleDotIcon, className: 'bg-zinc-500/10 text-zinc-600 dark:text-zinc-300', hex: '#71717a' },
+  AGENT: { label: 'Agent', icon: BotIcon, className: 'text-foreground', hex: INK },
+  GENERATION: {
+    label: 'Génération LLM',
+    icon: SparklesIcon,
+    className: 'text-signal',
+    hex: 'var(--signal)',
+  },
+  TOOL: { label: 'Outil', icon: WrenchIcon, className: NEUTRAL_CLS, hex: MUTED },
+  SPAN: { label: 'Étape', icon: FolderTreeIcon, className: NEUTRAL_CLS, hex: MUTED },
+  EVENT: { label: 'Événement', icon: ZapIcon, className: NEUTRAL_CLS, hex: MUTED },
+  OTHER: { label: 'Autre', icon: CircleDotIcon, className: NEUTRAL_CLS, hex: MUTED },
 };
 
-export const LEGEND_TYPES = ['AGENT', 'GENERATION', 'TOOL', 'SPAN', 'EVENT'] as const;
+export const LEGEND_TYPES = ['AGENT', 'GENERATION', 'TOOL'] as const;
 
 /** Visual type: `tool.*` / `action.*` spans are shown as tools. */
 export function visualType(o: Pick<LfObservation, 'type' | 'name'>): string {
@@ -48,28 +56,27 @@ export function typeMeta(o: Pick<LfObservation, 'type' | 'name'>): TypeMeta {
   return TYPE_META[visualType(o)];
 }
 
-/** Agent color (AgentBadge palette) for a Langfuse agent name, gray when none. */
+/** Agent colour: one ink for every agent (no rainbow); muted when the observation has none. */
 export function lfAgentHex(agent: string | null | undefined): string {
-  const id = appAgentId(agent);
-  return id ? agentHex(id) : '#94a3b8';
+  return appAgentId(agent) ? INK : MUTED;
 }
 
 export function TypeLegend({ className }: { className?: string }) {
   return (
-    <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground', className)}>
-      {LEGEND_TYPES.map((t) => {
-        const m = TYPE_META[t];
-        return (
-          <span key={t} className="inline-flex items-center gap-1">
-            <span className={cn('flex size-4 items-center justify-center rounded', m.className)}>
-              <m.icon className="size-2.5" />
-            </span>
-            {m.label}
-          </span>
-        );
-      })}
-      <span className="inline-flex items-center gap-1">
-        <span className="size-3 rounded-sm border-2 border-red-400" />
+    <div
+      className={cn(
+        'flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground',
+        className,
+      )}
+    >
+      {LEGEND_TYPES.map((t) => (
+        <span key={t} className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-1 rounded-[1px]" style={{ background: TYPE_META[t].hex }} />
+          {TYPE_META[t].label}
+        </span>
+      ))}
+      <span className="inline-flex items-center gap-1.5">
+        <span className="h-2.5 w-1 rounded-[1px] bg-destructive" />
         Erreur
       </span>
     </div>
@@ -90,24 +97,35 @@ export function LangfuseQueryError({
     return (
       <EmptyState
         className={className}
-        icon={KeyRoundIcon}
         title="Langfuse n’est pas configuré"
-        description="Définissez LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY et LANGFUSE_BASE_URL côté serveur (web/.env.local), puis redémarrez le serveur Next.js."
+        description="Renseignez LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY et LANGFUSE_BASE_URL dans web/.env.local, puis redémarrez Next.js."
       />
     );
   }
-  return <ErrorState className={className} title="Impossible de lire Langfuse" error={error} onRetry={onRetry} />;
+  return (
+    <ErrorState
+      className={className}
+      title="Impossible de lire Langfuse"
+      error={error}
+      onRetry={onRetry}
+    />
+  );
 }
 
-export function LangfuseEmpty({ className, description }: { className?: string; description?: string }) {
+export function LangfuseEmpty({
+  className,
+  description,
+}: {
+  className?: string;
+  description?: string;
+}) {
   return (
     <EmptyState
       className={className}
-      icon={ClockIcon}
-      title="Aucune donnée Langfuse pour cette exécution"
+      title="Pas encore de trace Langfuse pour cette exécution."
       description={
         description ??
-        'Les traces arrivent dans l’API publique Langfuse avec quelques minutes de retard : réessayez dans un instant.'
+        'Langfuse publie les traces avec quelques minutes de retard : actualisez dans un instant.'
       }
     />
   );

@@ -5,7 +5,13 @@
 // hatched band so the active work stays readable. Also exports CostSummary (cost per agent +
 // Langfuse link).
 
-import { ChevronDownIcon, ChevronRightIcon, DatabaseIcon, ExternalLinkIcon, HandIcon } from 'lucide-react';
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  DatabaseIcon,
+  ExternalLinkIcon,
+  HandIcon,
+} from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 
 import {
@@ -23,7 +29,14 @@ import {
 } from '@/components/agents/format';
 import { EmptyState } from '@/components/shared/states';
 import { Button } from '@/components/ui/button';
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { Run, TimelineStep } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -103,7 +116,9 @@ function buildScale(intervals: Interval[]): Scale | null {
   return { t0, tEnd, segments, vTotal, busyMs, toPct };
 }
 
-const NICE_STEPS = [500, 1000, 2000, 5000, 10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000];
+const NICE_STEPS = [
+  500, 1000, 2000, 5000, 10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000,
+];
 
 function buildTicks(scale: Scale): { t: number; pct: number }[] {
   const target = scale.busyMs / 8;
@@ -193,7 +208,9 @@ export function AgentTimeline({
           };
         }),
     ].filter((r) => Number.isFinite(r.start));
-    all.sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || a.start - b.start);
+    all.sort(
+      (a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || a.start - b.start,
+    );
     const sc = buildScale(all.map((r) => ({ start: r.start, end: r.end })));
     return {
       rows: all,
@@ -227,7 +244,11 @@ export function AgentTimeline({
         <Total
           label="Temps de calcul"
           value={formatDuration(scale.busyMs)}
-          hint={gaps.length ? `hors ${gaps.length} arrêt${gaps.length > 1 ? 's' : ''} humain${gaps.length > 1 ? 's' : ''}` : undefined}
+          hint={
+            gaps.length
+              ? `hors ${gaps.length} arrêt${gaps.length > 1 ? 's' : ''} humain${gaps.length > 1 ? 's' : ''}`
+              : undefined
+          }
         />
         <Total label="Tokens (entrée → sortie)" value={formatTokens(totals.tin, totals.tout)} />
         <Total label="Coût LLM total" value={formatCost(totals.cost)} />
@@ -255,7 +276,11 @@ export function AgentTimeline({
             {/* Grid lines + gap bands (behind rows) */}
             <div className="pointer-events-none absolute inset-y-0 right-0 left-[232px]">
               {ticks.map((tk) => (
-                <div key={tk.t} className="absolute inset-y-0 border-l border-dashed border-border/70" style={{ left: `${tk.pct}%` }} />
+                <div
+                  key={tk.t}
+                  className="absolute inset-y-0 border-l border-dashed border-border/70"
+                  style={{ left: `${tk.pct}%` }}
+                />
               ))}
               {gaps.map((g) => {
                 const left = (g.vStart / scale.vTotal) * 100;
@@ -268,7 +293,9 @@ export function AgentTimeline({
                   >
                     <HandIcon className="size-3.5" />
                     <span>Arrêt humain</span>
-                    <span className="tabular-nums text-muted-foreground">{formatDuration(g.end - g.start)}</span>
+                    <span className="tabular-nums text-muted-foreground">
+                      {formatDuration(g.end - g.start)}
+                    </span>
                   </div>
                 );
               })}
@@ -282,7 +309,7 @@ export function AgentTimeline({
                 <Fragment key={row.key}>
                   {showGroup && (
                     <div className="grid grid-cols-[220px_1fr] gap-3 pt-3 pb-1">
-                      <div className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                      <div className="text-xs font-medium text-muted-foreground">
                         {GROUP_LABELS[row.group]}
                       </div>
                       <div />
@@ -317,7 +344,9 @@ function Total({ label, value, hint }: { label: string; value: string; hint?: st
 
 /** State agents / supervisor: the step name only repeats the agent label. */
 function stepIsRedundant(row: Row): boolean {
-  return (row.group === 'states' || row.group === 'supervisor') && /^(agent|superviseur)/i.test(row.step);
+  return (
+    (row.group === 'states' || row.group === 'supervisor') && /^(agent|superviseur)/i.test(row.step)
+  );
 }
 
 function barLabel(row: Row): string {
@@ -358,7 +387,9 @@ function TimelineRow({
             <span className="truncate text-sm font-medium">{agentLabel(row.agent)}</span>
           </div>
           <div className="flex items-center gap-1 pl-3.5">
-            {!stepIsRedundant(row) && <span className="truncate text-xs text-muted-foreground">{row.step}</span>}
+            {!stepIsRedundant(row) && (
+              <span className="truncate text-xs text-muted-foreground">{row.step}</span>
+            )}
             {sql && (
               <Button
                 variant="ghost"
@@ -367,7 +398,11 @@ function TimelineRow({
                 onClick={onToggleSql}
                 aria-expanded={sqlOpen}
               >
-                {sqlOpen ? <ChevronDownIcon className="size-3" /> : <ChevronRightIcon className="size-3" />}
+                {sqlOpen ? (
+                  <ChevronDownIcon className="size-3" />
+                ) : (
+                  <ChevronRightIcon className="size-3" />
+                )}
                 SQL
               </Button>
             )}
@@ -381,7 +416,8 @@ function TimelineRow({
                 type="button"
                 className={cn(
                   'absolute inset-y-1 rounded-md shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                  row.running && 'animate-pulse bg-[repeating-linear-gradient(45deg,transparent_0_6px,rgb(255_255_255/0.35)_6px_12px)]',
+                  row.running &&
+                    'animate-pulse bg-[repeating-linear-gradient(45deg,transparent_0_6px,rgb(255_255_255/0.35)_6px_12px)]',
                 )}
                 style={{ left: `${left}%`, width: `${width}%`, backgroundColor: color }}
                 aria-label={`${agentLabel(row.agent)} — ${row.step} — ${label}`}
@@ -417,7 +453,9 @@ function TimelineRow({
           <div className="mb-1 flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
             <DatabaseIcon className="size-3" /> Requête SQL (ClickHouse)
           </div>
-          <pre className="font-mono text-xs leading-relaxed whitespace-pre-wrap break-words">{sql.query}</pre>
+          <pre className="font-mono text-xs leading-relaxed whitespace-pre-wrap break-words">
+            {sql.query}
+          </pre>
           {sql.note && <p className="mt-1.5 text-xs text-muted-foreground">{sql.note}</p>}
         </div>
       )}
@@ -465,7 +503,10 @@ export function CostSummary({ run, className }: { run: Run; className?: string }
     }
     return [...m.entries()]
       .map(([agent, v]) => ({ agent, ...v }))
-      .sort((a, b) => GROUP_ORDER.indexOf(agentGroup(a.agent)) - GROUP_ORDER.indexOf(agentGroup(b.agent)));
+      .sort(
+        (a, b) =>
+          GROUP_ORDER.indexOf(agentGroup(a.agent)) - GROUP_ORDER.indexOf(agentGroup(b.agent)),
+      );
   }, [run.timeline]);
 
   const llmCost = perAgent.reduce((a, r) => a + r.cost, 0);
@@ -494,7 +535,9 @@ export function CostSummary({ run, className }: { run: Run; className?: string }
       </CardHeader>
       <CardContent>
         {perAgent.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Aucun coût pour l’instant : la chaîne de prévision tourne.</p>
+          <p className="text-sm text-muted-foreground">
+            Aucun coût pour l’instant : la chaîne de prévision tourne.
+          </p>
         ) : (
           <ul className="flex flex-col gap-2">
             {perAgent.map((r) => (
@@ -508,7 +551,12 @@ export function CostSummary({ run, className }: { run: Run; className?: string }
               />
             ))}
             {infra > 0 && (
-              <CostLine color="#94a3b8" label="Infra (Timestral, ClickHouse, relances)" cost={infra} max={max} />
+              <CostLine
+                color="#94a3b8"
+                label="Infra (Timestral, ClickHouse, relances)"
+                cost={infra}
+                max={max}
+              />
             )}
           </ul>
         )}
@@ -539,7 +587,10 @@ function CostLine({
       </div>
       <span className="font-medium tabular-nums">{formatCost(cost)}</span>
       <div className="col-span-2 h-1.5 overflow-hidden rounded-full bg-muted">
-        <div className="h-full rounded-full" style={{ width: `${(cost / max) * 100}%`, background: color }} />
+        <div
+          className="h-full rounded-full"
+          style={{ width: `${(cost / max) * 100}%`, background: color }}
+        />
       </div>
     </li>
   );
