@@ -137,3 +137,14 @@ def test_unknown_ids_are_404(client):
         client.post("/actions/nope/decision", json={"decision": "approve", "by": "x"}).status_code
         == 404
     )
+
+
+def test_weekly_forecast_comes_with_weekly_history(client):
+    weekly = client.get(
+        "/runs/demo/forecast", params={"series_id": "FOODS_3_090_CA_3", "horizon": 91}
+    ).json()
+    hist, median = weekly["history"]["value"], weekly["forecast"]["median"]
+    assert len(hist) == 17 and weekly["history"]["ts"][-1] == "2016-04-24"
+    assert 0.5 < (sum(median) / len(median)) / (sum(hist) / len(hist)) < 2, (
+        "same scale on both sides"
+    )
