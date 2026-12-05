@@ -44,7 +44,8 @@ def flow_graph(run: Run, kpis: Any, state: str | None = None, dept_id: str | Non
     states = [state] if state else list(run.states) or list(STORES)
     by_store = kpis.stores(run.run_id, run.as_of)
     in_dept = [a for a in run.alerts if not dept_id or dept_of(a.item_id) == dept_id]
-    edges = [e for e in map(edge, run.actions) if not dept_id or e["dept_id"] == dept_id]
+    flows = [a for a in run.actions if a.kind != "briefing"]  # a briefing is a note, not a flow
+    edges = [e for e in map(edge, flows) if not dept_id or e["dept_id"] == dept_id]
     nodes: list[dict] = []
     for s in states:
         stores = []
@@ -114,7 +115,11 @@ def store_summary(run: Run, kpis: Any, store_id: str, dept_id: str | None = None
                 "n_items_at_risk": max(len(alerts), int(row.get("n_items_at_risk") or 0)),
             }
         )  # fmt: skip
-    edges = [edge(a) for a in run.actions if not dept_id or dept_of(a.item_id) == dept_id]
+    edges = [
+        edge(a)
+        for a in run.actions
+        if a.kind != "briefing" and (not dept_id or dept_of(a.item_id) == dept_id)
+    ]
     return {
         "store_id": store_id, "state_id": store_id.split("_")[0], "depts": depts,
         "incoming": [e for e in edges if e["target"] == store_id],

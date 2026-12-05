@@ -11,6 +11,7 @@ placeholder content so the rest of the run still works. Every run says which is 
 
 import importlib
 import logging
+import os
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, Protocol
@@ -116,9 +117,15 @@ def stub_series(run_id: str, series_id: str, as_of: date, horizon: int) -> Forec
 
 
 def real_forecast(run_id: str, as_of: date, states: list[str]) -> ForecastOutcome:
-    from hack import db, forecast
+    from hack import data, db, forecast
 
-    out = forecast.run(run_id, as_of, states=states)
+    forecast.init_schema()  # table `signals` (CREATE IF NOT EXISTS)
+    # The chain compares demand with the simulated stock of lot data: make sure it exists for
+    # this date (kept as is when already built).
+    data.build_inventory(as_of)
+    # HACK_TOP_N: products per store and category. Lower it for a quick run on a laptop CPU.
+    top_n = int(os.getenv("HACK_TOP_N", "50"))
+    out = forecast.run(run_id, as_of, states=states, top_n=top_n)
     rows = db.client().query(
         f"SELECT state_id, store_id, cat_id, item_id, series_id, days_to_stockout, reliability "
         f"FROM {db.T}.signals WHERE run_id = {{r:String}} AND kind = 'need' "

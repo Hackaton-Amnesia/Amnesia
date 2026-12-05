@@ -323,10 +323,14 @@ def test_run_batches_horizons_and_signals(ch, monkeypatch):
         model_name="mistralai/Timestral-123M",
     )
 
-    assert result["n_series_daily"] == 4
-    assert result["n_series_weekly"] == 4
+    # Depuis #16, `select_series` rend les mêmes produits dans tous les magasins de l'État
+    # (l'union des meilleurs de chaque magasin) : le nombre de séries dépend des données,
+    # avec au moins top_n produits × 2 magasins.
+    n_series = result["n_series_daily"]
+    assert n_series >= 4
+    assert result["n_series_weekly"] == n_series
     assert calls and min(calls) > 1
-    assert sum(result["signals"].values()) == 4
+    assert sum(result["signals"].values()) == n_series
 
     signals = db.client().query_df(
         f"SELECT * FROM {db.T}.signals WHERE run_id = {{run:String}}",
@@ -419,7 +423,7 @@ def test_run_batches_horizons_and_signals(ch, monkeypatch):
     before = _store_counts("CA_1", 28)
     assert set(before) == {"run-test"}
     first_n, first_at = before["run-test"]
-    assert first_n == 2 * 28
+    assert first_n == (n_series // 2) * 28  # les séries de CA_1 : la moitié des deux magasins
     monkeypatch.setattr(
         "hack.forecast.batch.db.now",
         lambda: datetime(2099, 1, 2, tzinfo=UTC),
