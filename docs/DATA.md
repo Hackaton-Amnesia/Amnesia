@@ -54,25 +54,29 @@ Règle retenue (lot `data`, `hack.data.build_inventory(as_of)`, calculée entiè
 | 65 % | 28 à 42 jours | stock sain, qui couvre l'horizon de peu |
 | 20 % | 56 à 90 jours | excédent net, 2 à 3 fois l'horizon |
 
-- arrondi à l'unité supérieure ; colonne `cover_days` gardée dans `inventory` pour l'expliquer.
+- arrondi à l'unité supérieure (`ceil(ventes × couverture / 28)`) ; colonne `cover_days` gardée dans `inventory` pour l'expliquer.
 
-Pourquoi ces tranches : une enseigne n'a pas la moitié de son catalogue en rupture. Les ruptures restent une minorité ; la tranche saine est juste au-dessus de l'horizon, donc c'est la prévision (une hausse attendue, un q90 large) qui décide si un produit bascule en besoin, pas le tirage. Deux magasins d'un même État tirent des couvertures indépendantes pour un même produit, ce qui crée des transferts possibles : un besoin trouve un excédent dans le même État environ une fois sur trois (deux autres magasins) à une fois sur deux (trois autres magasins) ; le reste part en commande fournisseur.
+Pourquoi ces tranches : une enseigne n'a pas la moitié de son catalogue en rupture. Les ruptures restent une minorité. Deux magasins d'un même État tirent des couvertures indépendantes pour un même produit, ce qui crée des transferts possibles ; le reste part en commande fournisseur.
 
-Limites à connaître : un produit sans vente sur les 28 jours a un stock de 0 (il n'entre pas dans le `top_n` de `select_series`, donc il ne produit pas de signal). Aucun stock ne couvre 13 semaines : sur l'horizon de 91 jours, l'écart se lit comme une quantité à commander, pas comme une alerte de rupture.
+**Ce que la prévision décide, et ce qu'elle ne décide pas.** Besoin, stock sain ou excédent : c'est d'abord le tirage qui le fixe. Un produit de la tranche saine a entre 0 % et 50 % de stock au-dessus de ses ventes des 28 derniers jours : à la médiane, la prévision ne le fait basculer en besoin que si elle annonce une hausse de cet ordre, donc surtout pour les couvertures de 28 à 31 jours. La prévision décide en revanche des **quantités** (médiane et q90), du **nombre de jours avant rupture**, et le q90 fait apparaître un déficit sur une partie de la tranche saine. Ne pas dire au jury que « la prévision choisit les ruptures ».
+
+Mesuré à `as_of = 2016-04-24`, sur les 50 produits les plus vendus par État et par catégorie (HOBBIES et HOUSEHOLD, 1 000 séries) : 146 ruptures, dont 55 ont un magasin en excédent pour le même produit dans le même État (CA 24, TX 12, WI 19).
+
+Limites à connaître : un produit sans vente sur les 28 jours a un stock de 0 (il n'entre pas dans le `top_n` de `select_series`, donc il ne produit pas de signal). Aucun stock ne couvre 13 semaines : sur l'horizon de 91 jours, l'écart se lit comme une quantité à commander, pas comme une alerte de rupture. Le tirage est indépendant d'une date à l'autre : deux `as_of` voisins montrent des stocks sans rapport (c'est un instantané par date, pas une simulation qui s'écoule) ; ne pas montrer deux dates proches côte à côte.
 
 ## 2 bis. Ce que le lot `data` expose
 
 | Objet | Ce que c'est |
 |---|---|
 | `series_meta` | une ligne par série : `level = 'item'` (`FOODS_3_090_CA_3`) ou `'dept'` (`FOODS_3_CA_3`), avec `item_id`, `dept_id`, `cat_id`, `store_id`, `state_id`. Remplie en SQL depuis les ids de `raw_series`. |
-| `inventory` | stock simulé par `store_id`, `item_id`, `as_of` |
+| `inventory` | stock simulé par `store_id`, `item_id`, `as_of`. À lire avec `FINAL` (ReplacingMergeTree) |
 | vue `series_dept_store` | ventes quotidiennes rayon × magasin (70 séries), agrégées en SQL |
 | vues `series_weekly`, `series_dept_store_weekly` | ventes par semaine du lundi (exploration, interface) |
 | `data.load_m5(limit_items_per_store=None)` | copie M5 dans `raw_series` depuis la table `m5_sales` de la base partagée (ou, à défaut, depuis Hugging Face par `url()`), tout en SQL ; `N` = les N produits les plus vendus de chaque catégorie, les mêmes dans les 10 magasins |
-| `data.build_inventory(as_of)` | le stock simulé ci-dessus |
-| `data.select_series(state, cat, as_of, top_n, level='item', freq='D')` | format long, rien après `as_of`. `top_n` produits par magasin classés sur les 28 jours avant `as_of`. `freq='W'` : semaines complètes qui finissent exactement à `as_of` (horizon 13 semaines) |
+| `data.build_inventory(as_of, force=False)` | le stock simulé ci-dessus. **Si un stock existe déjà pour `as_of`, il est gardé tel quel** : la chaîne peut l'appeler au début de chaque exécution, y compris sur une date choisie par le jury. `force=True` le reconstruit (nouveau stock écrit d'abord, ancien effacé ensuite) |
+| `data.select_series(state, cat, as_of, top_n, level='item', freq='D')` | format long, rien après `as_of`. Les `top_n` produits les plus vendus **par État et par catégorie** (ventes des magasins de l'État additionnées, sur les 28 jours avant `as_of`), renvoyés pour **tous les magasins de l'État** : un transfert n'est proposable que si le magasin donneur a lui aussi une prévision. `freq='W'` : semaines complètes qui finissent exactement à `as_of` (horizon 13 semaines) |
 
-Commandes : `make data-schema` (tables et vues), `make data-load` (M5 complet), `make data-load N=50` (sous-ensemble pour développer).
+Commandes : `make data-schema` (tables et vues), `make data-load` (M5 complet), `make data-load N=50` (sous-ensemble pour développer), `make data-inventory AS_OF=2016-04-24` (stock, gardé s'il existe ; `FORCE=1` le reconstruit).
 
 ## 3. Les fichiers de la compétition Kaggle (`calendar.csv`, `sell_prices.csv`)
 

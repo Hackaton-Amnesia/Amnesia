@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 import pandas as pd
 
 from hack import db
-from hack.data.inventory import day_bounds
+from hack.data.inventory import day_bounds, window_sales_sql
 from hack.tracing import langfuse, observe
 
 COLUMNS = ["series_id", "state_id", "store_id", "cat_id", "dept_id", "item_id", "ts", "value"]
@@ -25,8 +25,12 @@ def select_series(
 ) -> pd.DataFrame:
     """Les séries d'un État et d'une catégorie, jusqu'à `as_of` inclus. Format long.
 
-    - `level='item'` : les `top_n` produits les plus vendus de **chaque magasin** sur les
-      `rank_days` jours finissant à `as_of` (le classement ne regarde pas le futur non plus).
+    - `level='item'` : les `top_n` produits les plus vendus de **chaque État et catégorie**
+      (ventes additionnées sur les magasins de l'État) sur les `rank_days` jours finissant à
+      `as_of` ; le classement ne regarde pas le futur non plus. Les **mêmes produits** sont
+      renvoyés pour tous les magasins de l'État : un transfert n'est proposable que si le
+      magasin donneur a lui aussi une prévision. `top_n` × magasins de l'État séries par
+      catégorie.
     - `level='dept'` : les séries rayon × magasin de la vue `series_dept_store` ; `top_n` ignoré.
     - `freq='W'` : semaines de 7 jours qui finissent exactement à `as_of` (seules les semaines
       complètes sont gardées) ; `ts` est le dernier jour de la semaine. `freq='D'` : quotidien.
@@ -65,21 +69,19 @@ def select_series(
             INNER JOIN (
                 SELECT series_id, state_id, store_id, cat_id, dept_id, item_id
                 FROM {db.T}.series_meta FINAL
-                WHERE level = 'item' AND series_id IN (
-                    SELECT series_id FROM (
-                        SELECT r2.series_id AS series_id, any(m2.store_id) AS store_id,
-                               sum(r2.value) AS units
-                        FROM {db.T}.raw_series AS r2
+                WHERE level = 'item' AND {meta_filter} AND (state_id, item_id) IN (
+                    SELECT state_id, item_id FROM (
+                        SELECT m2.state_id AS state_id, m2.cat_id AS cat_id,
+                               m2.item_id AS item_id, sum(r2.value) AS units
+                        FROM ({window_sales_sql("rank_lo", "hi")}) AS r2
                         INNER JOIN (
-                            SELECT series_id, store_id FROM {db.T}.series_meta FINAL
+                            SELECT series_id, state_id, cat_id, item_id
+                            FROM {db.T}.series_meta FINAL
                             WHERE level = 'item' AND {meta_filter}
                         ) AS m2 ON m2.series_id = r2.series_id
-                        WHERE r2.source = 'm5'
-                          AND r2.ts >= {{rank_lo:DateTime64(3, 'UTC')}}
-                          AND r2.ts < {{hi:DateTime64(3, 'UTC')}}
-                        GROUP BY r2.series_id
-                        ORDER BY units DESC, series_id
-                        LIMIT {{top_n:UInt32}} BY store_id
+                        GROUP BY state_id, cat_id, item_id
+                        ORDER BY units DESC, item_id
+                        LIMIT {{top_n:UInt32}} BY state_id, cat_id
                     )
                 )
             ) AS m ON m.series_id = r.series_id
