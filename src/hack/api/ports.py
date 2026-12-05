@@ -1,7 +1,7 @@
 """Plug points between the engine and the other lots.
 
 Two stages can each be "real" or "stub":
-- forecast : hack.pipeline.run            (lot forecast)
+- forecast : hack.forecast.run            (lot forecast)
 - agents   : hack.agents.run_state / run_supervisor   (lot agents)
 
 A stage is "real" as soon as its module can be imported; otherwise a stub fills in with
@@ -116,9 +116,9 @@ def stub_series(run_id: str, series_id: str, as_of: date, horizon: int) -> Forec
 
 
 def real_forecast(run_id: str, as_of: date, states: list[str]) -> ForecastOutcome:
-    from hack import db, pipeline
+    from hack import db, forecast
 
-    out = pipeline.run(run_id, as_of, states=states)
+    out = forecast.run(run_id, as_of, states=states)
     rows = db.client().query(
         f"SELECT state_id, store_id, cat_id, item_id, series_id, days_to_stockout, reliability "
         f"FROM {db.T}.signals WHERE run_id = {{r:String}} AND kind = 'need' "
@@ -253,7 +253,7 @@ class Ports:
     ) -> None:
         self.kpis = kpis or NoKpis()  # stock and demand per store / department / item
         self.stages = {
-            "forecast": forecast or ("real" if _available("hack.pipeline", "run") else "stub"),
+            "forecast": forecast or ("real" if _available("hack.forecast", "run") else "stub"),
             "agents": agents
             or ("real" if _available("hack.agents", "run_state", "run_supervisor") else "stub"),
         }

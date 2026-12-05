@@ -103,7 +103,7 @@ Deux étapes viennent d'autres lots. Tant que leur module n'existe pas, un **bou
 
 | Étape | Devient réelle quand | Ce que le moteur appelle |
 |---|---|---|
-| `forecast` | `hack.pipeline.run` existe | `pipeline.run(run_id, as_of, states=[...])`, puis il lit `signals` (alertes) et `backtests` (scores) |
+| `forecast` | `hack.forecast.run` existe | `forecast.run(run_id, as_of, states=[...])`, puis il lit `signals` (alertes) et `backtests` (scores) |
 | `agents` | `hack.agents.run_state` et `run_supervisor` existent | `agents.run_state(run_id, state)` → `StateReport` ; `agents.run_supervisor(run_id)` → `SupervisorReport`. Les actions se proposent par `hack.actions.propose` |
 
 **L'interface doit afficher ce bandeau** quand `mock` est vrai : un contenu de bouchon n'est pas une donnée.

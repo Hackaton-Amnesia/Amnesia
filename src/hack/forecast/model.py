@@ -20,6 +20,13 @@ def size_of(model_name: str) -> str:
     return model_name.rsplit("-", 1)[-1]
 
 
+def to_numpy(x, dtype=np.float64) -> np.ndarray:
+    """Timestral output -> numpy. With TIMESTRAL_DEVICE=cuda the tensors live on the GPU."""
+    if hasattr(x, "detach"):
+        x = x.detach().cpu().numpy()
+    return np.asarray(x, dtype=dtype)
+
+
 @observe(name="timestral.forecast")
 def forecast_series(
     series_id: str,
@@ -41,8 +48,8 @@ def forecast_series(
     fc = load_model(model_name).forecast(
         history["value"].to_numpy(dtype=np.float64, copy=True), prediction_length=horizon
     )
-    q = np.asarray(fc.quantiles).reshape(-1, horizon, len(fc.quantile_levels))[0]  # (H, 21)
-    med = np.asarray(fc.median).reshape(-1, horizon)[0]
+    q = to_numpy(fc.quantiles).reshape(-1, horizon, len(fc.quantile_levels))[0]  # (H, 21)
+    med = to_numpy(fc.median).reshape(-1, horizon)[0]
     levels = [float(x) for x in fc.quantile_levels]
 
     made_at, tid = db.now(), trace_id()
