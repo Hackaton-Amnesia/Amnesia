@@ -5,7 +5,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import * as api from '@/lib/api';
-import { ACTIVE_RUN_STATUSES } from '@/lib/constants';
+import { ACTIVE_RUN_STATUSES, isAwaitingHuman } from '@/lib/constants';
 import type {
   AgentModel,
   CreateRunRequest,
@@ -39,14 +39,21 @@ export function isRunActive(run: Pick<Run, 'status'> | undefined): boolean {
 
 /** docs/API.md: poll GET /runs/{id} every second while the backend works. */
 const POLL_MS = 1000;
+/** Pendant un arrêt humain : poll lent, pour qu'une décision prise sur un autre poste apparaisse. */
+const AWAITING_POLL_MS = 4000;
 
-/** GET /runs/{id}, polled every second while the run is not done / awaiting a human. */
+function runPollInterval(run: Pick<Run, 'status'> | undefined): number | false {
+  if (isRunActive(run)) return POLL_MS;
+  return run && isAwaitingHuman(run.status) ? AWAITING_POLL_MS : false;
+}
+
+/** GET /runs/{id}, polled every second while the backend works, every 4 s while awaiting a human. */
 export function useRun(runId: string | null | undefined) {
   return useQuery({
     queryKey: queryKeys.run(runId ?? ''),
     queryFn: () => api.getRun(runId as string),
     enabled: !!runId,
-    refetchInterval: (q) => (isRunActive(q.state.data) ? POLL_MS : false),
+    refetchInterval: (q) => runPollInterval(q.state.data),
   });
 }
 
@@ -56,7 +63,7 @@ export function useLatestRun(options: { enabled?: boolean } = {}) {
     queryKey: queryKeys.latestRun,
     queryFn: api.getLatestRun,
     enabled: options.enabled ?? true,
-    refetchInterval: (q) => (isRunActive(q.state.data) ? POLL_MS : false),
+    refetchInterval: (q) => runPollInterval(q.state.data),
   });
 }
 
@@ -165,7 +172,8 @@ export function useDecision(runId: string | null | undefined) {
   return useMutation({
     mutationFn: ({ actionId, decision }: { actionId: string; decision: Decision }) =>
       api.postDecision(actionId, decision),
-    onSuccess: () => invalidateRun(qc, runId),
+    // onSettled : même en erreur (ex. 409 « déjà décidée » ailleurs), on recharge l'exécution.
+    onSettled: () => invalidateRun(qc, runId),
   });
 }
 
