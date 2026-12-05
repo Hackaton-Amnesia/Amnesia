@@ -169,3 +169,24 @@ def test_runs_survive_a_restart_and_interrupted_ones_are_flagged():
     )
     decide_all(restarted, restarted.get_run(waiting.run_id), "state")
     assert restarted.get_run(waiting.run_id).status == "awaiting_supervisor_approval"
+
+
+def test_a_decision_outside_its_stage_is_refused():
+    ports = Ports(forecast="stub", agents="stub")
+    stub_state = ports.state
+
+    def state_with_an_early_order(run_id, state, as_of, store):
+        store.propose(run_id=run_id, kind="order", rationale="trop tôt",
+                      payload={"item_id": "FOODS_3_090", "store_id": f"{state}_1", "qty_median": 5, "qty_q90": 7})  # fmt: skip
+        return stub_state(run_id, state, as_of, store)
+
+    ports.state = state_with_an_early_order
+    engine, _ = make(ports)
+    run = engine.create_run(None, ["TX"])
+    assert run.status == "awaiting_state_approval"
+    order = next(a for a in run.actions if a.kind == "order")
+    with pytest.raises(ValueError, match="not open for decision"):
+        engine.decide(order.action_id, DecisionIn(decision="approve", by="x"))
+    decide_all(engine, run, "state")
+    assert engine.get_run(run.run_id).status == "awaiting_supervisor_approval"
+    engine.decide(order.action_id, DecisionIn(decision="approve", by="x"))
