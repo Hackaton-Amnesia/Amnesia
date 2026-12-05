@@ -18,6 +18,7 @@ from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from typing import Any
 
+from hack.api.evals import evaluate
 from hack.api.mock import DEFAULT_AS_OF, STORES
 from hack.api.models import Action, DecisionIn, Forecast, Run, StateReport, TimelineStep
 from hack.api.ports import Ports
@@ -49,7 +50,12 @@ class Tracer:
             self.langfuse.start_as_current_observation(
                 trace_context={"trace_id": run.trace_id}, name=name, as_type=as_type, **fields
             ) as span,
-            self.propagate(session_id=run.run_id, trace_name=f"run:{run.run_id}", tags=["amnesia"]),
+            self.propagate(
+                session_id=run.run_id,
+                trace_name=f"run:{run.run_id}",
+                # Réel ou démonstration, filtrable en un clic dans Langfuse.
+                tags=["amnesia", *(f"{k}:{v}" for k, v in sorted(run.stages.items()))],
+            ),
         ):
             yield span
 
@@ -187,8 +193,7 @@ class RealEngine:
                     self._save(run)
                     self._submit(self._supervisor, run)
                 else:
-                    run.status = "done"
-                    self._save(run)
+                    self._finish(run)
         return action
 
     # ---------- stages ----------
@@ -203,9 +208,8 @@ class RealEngine:
             out = self.ports.forecast(run.run_id, run.as_of, states)
             span.update(output={"alerts": len(out.alerts), "summary": out.summary})
         run.alerts, run.backtest = out.alerts, out.backtest
-        if out.backtest:
-            self.tracer.score(run, "mase", out.backtest.mase)
-            self.tracer.score(run, "coverage_80", out.backtest.coverage_80)
+        if out.backtest:  # the only place forecast scores are posted (not forecast/run.py)
+            self._score_backtest(run)
         self._close_step(run, step.step, out.summary, span)
 
         run.status = "state_planning"
@@ -224,6 +228,7 @@ class RealEngine:
         reports = [one(s) for s in states] if self.inline else list(self._agents.map(one, states))
         run.states = dict(zip(states, reports, strict=True))
         self._refresh(run)
+        evaluate(self.tracer, run, "state")
         for state, report in run.states.items():
             report.alerts = report.alerts or [a for a in run.alerts if a.state_id == state]
         if self._all_decided(run, "state"):  # nothing to approve: go straight to the supervisor
@@ -248,17 +253,55 @@ class RealEngine:
         run.supervisor = report
         self._close_step(run, step.step, report.summary, span)
         self._refresh(run)
+        evaluate(self.tracer, run, "supervisor")
         if self._all_decided(run, "supervisor"):
-            run.status = "done"
-        else:
-            self._open_step(
-                run, "supervisor_approval", "human", waiting=True,
-                summary="Validation des commandes par le responsable national",
-            )  # fmt: skip
-            run.status = "awaiting_supervisor_approval"
+            self._finish(run)
+            return
+        self._open_step(
+            run, "supervisor_approval", "human", waiting=True,
+            summary="Validation des commandes par le responsable national",
+        )  # fmt: skip
+        run.status = "awaiting_supervisor_approval"
         self._save(run)
 
     # ---------- helpers ----------
+
+    def _score_backtest(self, run: Run) -> None:
+        bt = run.backtest
+        if bt is None:
+            return
+        note = f"{bt.n_series} séries, horizon {bt.horizon_days} j, fenêtre jamais vue"
+        for name, value in (
+            ("mase", bt.mase),
+            ("wql", bt.wql),
+            ("coverage_80", bt.coverage_80),
+            ("naive_mase", bt.naive_mase),
+        ):
+            self.tracer.score(run, name, value, note)
+        if bt.naive_mase > 0:  # below 1 = Timestral beats the seasonal-naive baseline
+            self.tracer.score(run, "mase_vs_naive", round(bt.mase / bt.naive_mase, 4), note)
+
+    def _finish(self, run: Run) -> None:
+        """Close the run: aggregate human decisions and cost as run scores."""
+        self._refresh(run)
+        decided = [a for a in run.actions if a.kind != "briefing" and a.decision is not None]
+        if decided:
+            counts = {
+                d: sum(a.decision == d for a in decided) for d in ("approve", "edit", "reject")
+            }
+            comment = (
+                f"{len(decided)} décisions : {counts['approve']} approuvées, "
+                f"{counts['edit']} modifiées, {counts['reject']} refusées"
+            )
+            self.tracer.score(
+                run, "hil_approval_rate", round(counts["approve"] / len(decided), 4), comment
+            )
+        tokens = sum(s.tokens_in + s.tokens_out for s in run.timeline)
+        self.tracer.score(
+            run, "cost_usd", run.cost_usd, f"{tokens} tokens, tarifs publics Mistral (estimation)"
+        )
+        run.status = "done"
+        self._save(run)
 
     def _submit(self, fn: Callable[[Run], None], run: Run) -> None:
         def guarded() -> None:

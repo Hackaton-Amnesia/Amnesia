@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from hack import llm
-from hack.harness.pricing import cost_details, cost_usd
+from hack.harness.pricing import cost_breakdown, cost_details, cost_usd
 
 
 def fake_response(model: str, tokens_in: int, tokens_out: int) -> SimpleNamespace:
@@ -68,3 +68,31 @@ def test_price_override_is_used(monkeypatch):
         "output": 2.0,
         "total": 3.0,
     }
+
+
+def test_cost_breakdown_uses_official_large_4_prices(monkeypatch):
+    monkeypatch.delenv("HACK_PRICES", raising=False)
+    usage = SimpleNamespace(prompt_tokens=1_000_000, completion_tokens=1_000_000)
+    assert cost_breakdown("mistral-large-4", usage) == {"input": 0.7, "output": 2.1, "total": 2.8}
+    # même résultat avec un usage au format Langfuse
+    assert cost_breakdown("mistral-large-4", {"input": 1_000_000, "output": 1_000_000}) == {
+        "input": 0.7,
+        "output": 2.1,
+        "total": 2.8,
+    }
+
+
+def test_cost_breakdown_dated_large_id_falls_back_on_prefix(monkeypatch):
+    monkeypatch.delenv("HACK_PRICES", raising=False)
+    usage = SimpleNamespace(prompt_tokens=2_000_000, completion_tokens=0)
+    assert cost_breakdown("mistral-large-2611", usage)["total"] == pytest.approx(1.4)
+    assert cost_breakdown("mistral-small-latest", {"input": 0, "output": 1_000_000}) == {
+        "input": 0.0,
+        "output": 0.6,
+        "total": 0.6,
+    }
+
+
+def test_cost_breakdown_unknown_model_is_none(monkeypatch):
+    monkeypatch.delenv("HACK_PRICES", raising=False)
+    assert cost_breakdown("mystery-model", {"input": 10, "output": 10}) is None

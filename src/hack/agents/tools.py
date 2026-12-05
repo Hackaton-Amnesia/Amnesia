@@ -59,9 +59,16 @@ def _num(x: float) -> int:
 
 @observe(name="tool.propose_transfer")
 def propose_transfer(run_id: str, need: dict, source: dict, reason: str, proposed_by: str) -> str:
-    """Quantities: min(need, surplus) per quantile; prudent cap on unreliable signals."""
-    qty_median = min(-need["gap_median"], source["gap_median"])
-    qty_q90 = min(-need["gap_q90"], source["gap_q90"])
+    """Quantities: the destination's need at the median and at q90, both capped by what the
+    source can spare at its own median demand; prudent cap on unreliable signals.
+
+    The source cap is the same for both figures. Capping q90 by the source's q90 surplus
+    (on_hand − demand_q90) gave 0 whenever the source could not cover its own worst case, and
+    showed a q90 below the median.
+    """
+    spare_at_source = source["gap_median"]
+    qty_median = min(-need["gap_median"], spare_at_source)
+    qty_q90 = max(min(-need["gap_q90"], spare_at_source), qty_median)
     reliability = (
         "unreliable" if "unreliable" in (need["reliability"], source["reliability"]) else "reliable"
     )

@@ -122,6 +122,6 @@ def test_langfuse_observations_become_a_tree_with_agents_and_costs(client):
         "state_agent_TX",
         2500,
     )
-    assert by_id["g"]["cost_usd"] == pytest.approx((1000 * 1.36 + 100 * 4.18) / 1e6, abs=1e-6)
+    assert by_id["g"]["cost_usd"] == pytest.approx((1000 * 0.70 + 100 * 2.10) / 1e6, abs=1e-6)
     assert (by_id["t"]["type"], by_id["t"]["status"]) == ("tool", "error")
     assert by_id["t"]["langfuse_url"].endswith("?observation=t")
