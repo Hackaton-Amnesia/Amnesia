@@ -5,7 +5,6 @@
 // colored by type (left border) and by agent (dot + AgentBadge). Click -> side detail.
 
 import {
-  Background,
   Controls,
   Handle,
   Position,
@@ -15,19 +14,30 @@ import {
   type NodeProps,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { BotIcon, CircleAlertIcon, ExternalLinkIcon, FolderTreeIcon, GitBranchIcon, XIcon } from 'lucide-react';
+import { XIcon } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
-import { BaseNode, BaseNodeContent, BaseNodeHeader, BaseNodeHeaderTitle } from '@/components/base-node';
+import {
+  BaseNode,
+  BaseNodeContent,
+  BaseNodeHeader,
+  BaseNodeHeaderTitle,
+} from '@/components/base-node';
 import { AgentBadge } from '@/components/decision-inspector/agent-badge';
 import { NodeStatusIndicator } from '@/components/node-status-indicator';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
-import { formatClock, formatInt, formatLatency, formatLfCost, formatTokens, shortId } from './lf-format';
+import {
+  formatClock,
+  formatInt,
+  formatLatency,
+  formatLfCost,
+  formatTokens,
+  shortId,
+} from './lf-format';
 import { appAgentId, isErrorObservation, type LfObservation } from './model';
-import { LangfuseEmpty, TypeLegend, lfAgentHex, typeMeta } from './shared';
+import { LangfuseEmpty, TypeLegend, typeMeta } from './shared';
 
 // ---------------------------------------------------------------------------
 // Graph model
@@ -61,16 +71,25 @@ function buildItems(observations: LfObservation[]): TreeItem[] {
   for (const [traceId, n] of orphansByTrace) {
     // A synthetic root groups the top-level observations of a trace (several roots, or several traces).
     if (n > 1 || multiTrace) {
-      const first = observations.filter((o) => o.traceId === traceId).map((o) => o.startTime).sort()[0] ?? '';
+      const first =
+        observations
+          .filter((o) => o.traceId === traceId)
+          .map((o) => o.startTime)
+          .sort()[0] ?? '';
       items.push({ id: `trace:${traceId}`, parentId: null, startTime: first, obs: null, traceId });
     }
   }
   const synthetic = new Set(items.map((i) => i.traceId));
   for (const o of observations) {
-    const hasParent = o.parentObservationId && ids.has(o.parentObservationId) && o.parentObservationId !== o.id;
+    const hasParent =
+      o.parentObservationId && ids.has(o.parentObservationId) && o.parentObservationId !== o.id;
     items.push({
       id: o.id,
-      parentId: hasParent ? o.parentObservationId : synthetic.has(o.traceId) ? `trace:${o.traceId}` : null,
+      parentId: hasParent
+        ? o.parentObservationId
+        : synthetic.has(o.traceId)
+          ? `trace:${o.traceId}`
+          : null,
       startTime: o.startTime,
       obs: o,
       traceId: o.traceId,
@@ -80,7 +99,10 @@ function buildItems(observations: LfObservation[]): TreeItem[] {
 }
 
 /** Tidy top-down tree; all-leaf children are stacked vertically under their parent. */
-function layout(items: TreeItem[]): { pos: Map<string, { x: number; y: number }>; stacked: Set<string> } {
+function layout(items: TreeItem[]): {
+  pos: Map<string, { x: number; y: number }>;
+  stacked: Set<string>;
+} {
   const children = new Map<string, TreeItem[]>();
   const roots: TreeItem[] = [];
   for (const it of items) {
@@ -149,35 +171,43 @@ function LfNodeCard({ data }: NodeProps<LfRFNode>) {
   if (!o) {
     const st = data.traceStats;
     return (
-      <BaseNode className={cn('w-[220px] cursor-pointer border-dashed text-xs', selected && 'ring-2 ring-primary')}>
+      <BaseNode
+        className={cn(
+          'w-[220px] cursor-pointer border-dashed text-xs',
+          selected && 'ring-2 ring-primary',
+        )}
+      >
         <BaseNodeHeader className="px-2.5 pt-2 pb-0">
-          <span className="flex size-5 shrink-0 items-center justify-center rounded bg-muted">
-            <GitBranchIcon className="size-3" />
-          </span>
-          <BaseNodeHeaderTitle className="truncate text-xs">Trace {shortId(item.traceId)}</BaseNodeHeaderTitle>
+          <BaseNodeHeaderTitle className="truncate text-xs">
+            Trace {shortId(item.traceId)}
+          </BaseNodeHeaderTitle>
         </BaseNodeHeader>
         <BaseNodeContent className="gap-1 px-2.5 pt-1.5 pb-2 text-muted-foreground">
-          <span>Racine Langfuse (spans parents non exportés)</span>
           {st && (
             <span className="tabular-nums">
-              {st.n} observations · {formatLatency(st.durationMs)}
+              {st.n} observations, {formatLatency(st.durationMs)}
             </span>
           )}
         </BaseNodeContent>
         <Handle id="bottom" type="source" position={Position.Bottom} className={handleCls} />
-        <Handle id="stack" type="source" position={Position.Bottom} style={{ left: 14 }} className={handleCls} />
+        <Handle
+          id="stack"
+          type="source"
+          position={Position.Bottom}
+          style={{ left: 14 }}
+          className={handleCls}
+        />
       </BaseNode>
     );
   }
   const meta = typeMeta(o);
   const isError = isErrorObservation(o);
-  const agentHex = lfAgentHex(o.agent);
   return (
     <NodeStatusIndicator status={isError ? 'error' : 'initial'}>
       <BaseNode
         className={cn(
           'w-[220px] cursor-pointer border-l-4 text-xs',
-          isError && 'border-red-400 bg-red-50 dark:bg-red-950/30',
+          isError && 'border-destructive',
           selected && 'ring-2 ring-primary',
         )}
         style={{ borderLeftColor: isError ? undefined : meta.hex }}
@@ -189,36 +219,39 @@ function LfNodeCard({ data }: NodeProps<LfRFNode>) {
           className={handleCls}
         />
         <BaseNodeHeader className="px-2.5 pt-2 pb-0">
-          <span className={cn('flex size-5 shrink-0 items-center justify-center rounded', meta.className)}>
-            <meta.icon className="size-3" />
-          </span>
           <BaseNodeHeaderTitle className="truncate text-xs" title={o.name}>
             {o.name}
           </BaseNodeHeaderTitle>
-          {isError && <CircleAlertIcon className="size-3.5 shrink-0 text-red-500" />}
+          {isError && <span className="shrink-0 text-destructive">erreur</span>}
         </BaseNodeHeader>
         <BaseNodeContent className="gap-1 px-2.5 pt-1.5 pb-2">
-          <div className="flex items-center gap-1 truncate text-muted-foreground">
-            <span className="size-1.5 shrink-0 rounded-full" style={{ background: agentHex }} />
+          <div className="flex items-center gap-2 truncate text-muted-foreground">
             <span className="truncate">{o.agent ?? meta.label}</span>
-            <span className="ml-auto shrink-0 text-[10px] uppercase">{o.type.toLowerCase()}</span>
+            <span className={cn('ml-auto shrink-0', meta.className)}>
+              {meta.label.toLowerCase()}
+            </span>
           </div>
           {o.model && (
-            <div className="flex items-center gap-1 truncate text-muted-foreground">
-              <BotIcon className="size-3 shrink-0" />
-              <span className="truncate font-mono text-[10px]">{o.model}</span>
-            </div>
+            <div className="truncate font-mono text-[11px] text-muted-foreground">{o.model}</div>
           )}
           <div className="flex items-center justify-between gap-1 tabular-nums">
             <span className="font-medium">{formatLatency(o.latencyMs)}</span>
             {o.inputTokens || o.outputTokens ? (
-              <span className="text-muted-foreground">{formatTokens(o.inputTokens, o.outputTokens)}</span>
+              <span className="text-muted-foreground">
+                {formatTokens(o.inputTokens, o.outputTokens)}
+              </span>
             ) : null}
             {o.totalCost ? <span className="font-medium">{formatLfCost(o.totalCost)}</span> : null}
           </div>
         </BaseNodeContent>
         <Handle id="bottom" type="source" position={Position.Bottom} className={handleCls} />
-        <Handle id="stack" type="source" position={Position.Bottom} style={{ left: 14 }} className={handleCls} />
+        <Handle
+          id="stack"
+          type="source"
+          position={Position.Bottom}
+          style={{ left: 14 }}
+          className={handleCls}
+        />
       </BaseNode>
     </NodeStatusIndicator>
   );
@@ -254,13 +287,22 @@ export function LangfuseTraceTree({
       const obs = observations.filter((o) => o.traceId === it.traceId);
       const t0 = Math.min(...obs.map((o) => new Date(o.startTime).getTime()));
       const t1 = Math.max(...obs.map((o) => new Date(o.endTime ?? o.startTime).getTime()));
-      stats.set(it.id, { n: obs.length, durationMs: t1 - t0, url: traceUrlFor?.(it.traceId) ?? null });
+      stats.set(it.id, {
+        n: obs.length,
+        durationMs: t1 - t0,
+        url: traceUrlFor?.(it.traceId) ?? null,
+      });
     }
     const rfNodes: LfRFNode[] = items.map((it) => ({
       id: it.id,
       type: 'lf',
       position: pos.get(it.id) ?? { x: 0, y: 0 },
-      data: { item: it, selected: it.id === selectedId, stacked: stacked.has(it.id), traceStats: stats.get(it.id) },
+      data: {
+        item: it,
+        selected: it.id === selectedId,
+        stacked: stacked.has(it.id),
+        traceStats: stats.get(it.id),
+      },
       draggable: false,
       connectable: false,
     }));
@@ -275,7 +317,10 @@ export function LangfuseTraceTree({
           sourceHandle: stacked.has(it.id) ? 'stack' : 'bottom',
           targetHandle: stacked.has(it.id) ? 'left' : 'top',
           type: 'smoothstep',
-          style: { stroke: err ? '#f87171' : 'var(--color-muted-foreground)', strokeOpacity: 0.6 },
+          style: {
+            stroke: err ? 'var(--destructive)' : 'var(--muted-foreground)',
+            strokeOpacity: 0.5,
+          },
         };
       });
     return { nodes: rfNodes, edges: rfEdges };
@@ -303,21 +348,15 @@ export function LangfuseTraceTree({
     <div className={cn('flex flex-col gap-3', className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <TypeLegend />
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums">
-          <span>{observations.length} observations</span>
-          <span>·</span>
-          <span>{formatTokens(totals.tin, totals.tout)} tokens</span>
-          <span>·</span>
-          <span>{formatLfCost(totals.cost)}</span>
-          {totals.errors > 0 && (
-            <Badge variant="destructive">
-              {totals.errors} erreur{totals.errors > 1 ? 's' : ''}
-            </Badge>
-          )}
+        <div className="flex flex-wrap items-center gap-x-4 text-xs text-muted-foreground tabular-nums">
+          <span>
+            Observations <span className="text-foreground">{formatInt(observations.length)}</span>
+          </span>
+          {totals.errors > 0 && <span className="text-destructive">{totals.errors} en erreur</span>}
         </div>
       </div>
       <div className="flex flex-col gap-3 lg:flex-row">
-        <div className="min-w-0 flex-1 overflow-hidden rounded-lg border bg-muted/20" style={{ height }}>
+        <div className="min-w-0 flex-1 overflow-hidden rounded-md border" style={{ height }}>
           <ReactFlow<LfRFNode, Edge>
             nodes={nodes}
             edges={edges}
@@ -331,33 +370,37 @@ export function LangfuseTraceTree({
             onNodeClick={(_, node) => setSelectedId(node.id)}
             onPaneClick={() => setSelectedId(null)}
           >
-            <Background gap={24} size={1} />
             <Controls showInteractive={false} />
           </ReactFlow>
         </div>
-        <aside className="w-full shrink-0 overflow-y-auto rounded-lg border p-4 lg:w-96" style={{ maxHeight: height }}>
+        <aside
+          className="w-full shrink-0 overflow-y-auto border-t pt-4 lg:w-96 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-5"
+          style={{ maxHeight: height }}
+        >
           {selected ? (
             <LangfuseObservationDetail observation={selected} onClose={() => setSelectedId(null)} />
           ) : selectedTrace ? (
             <div className="flex flex-col gap-3 text-sm">
               <h3 className="font-semibold">Trace {selectedTrace}</h3>
               <p className="text-muted-foreground">
-                Racine synthétique : les spans parents de ces observations n’ont pas été exportés vers Langfuse.
+                Racine synthétique : les spans parents de ces observations n’ont pas été exportés
+                vers Langfuse.
               </p>
               {traceUrlFor?.(selectedTrace) && (
-                <Button asChild className="w-full">
-                  <a href={traceUrlFor(selectedTrace) ?? '#'} target="_blank" rel="noopener noreferrer">
-                    <ExternalLinkIcon />
-                    Voir la trace dans Langfuse
-                  </a>
-                </Button>
+                <a
+                  href={traceUrlFor(selectedTrace) ?? '#'}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium underline underline-offset-4 hover:text-signal"
+                >
+                  Ouvrir la trace dans Langfuse
+                </a>
               )}
             </div>
           ) : (
-            <div className="flex h-full flex-col items-center justify-center gap-2 py-8 text-center text-sm text-muted-foreground">
-              <FolderTreeIcon className="size-6" />
-              <p>Cliquez sur un nœud : entrée / sortie, modèle, tokens, coût, statut, et lien vers Langfuse.</p>
-            </div>
+            <p className="py-2 text-sm text-muted-foreground">
+              Cliquez un nœud pour voir son détail.
+            </p>
           )}
         </aside>
       </div>
@@ -384,9 +427,9 @@ export function LangfuseObservationDetail({
     [
       'Statut',
       isError ? (
-        <span className="font-medium text-red-600">erreur</span>
+        <span className="font-medium text-destructive">erreur</span>
       ) : o.level === 'WARNING' ? (
-        <span className="font-medium text-amber-600">avertissement</span>
+        <span className="font-medium">avertissement</span>
       ) : (
         'ok'
       ),
@@ -395,22 +438,29 @@ export function LangfuseObservationDetail({
     ['Modèle', o.model ? <span className="font-mono text-xs">{o.model}</span> : '—'],
     ['Début', formatClock(o.startTime)],
     ['Latence', formatLatency(o.latencyMs)],
-    ['Tokens entrée', o.inputTokens ? formatInt(o.inputTokens) : '—'],
-    ['Tokens sortie', o.outputTokens ? formatInt(o.outputTokens) : '—'],
+    ['Jetons entrée', o.inputTokens ? formatInt(o.inputTokens) : '—'],
+    ['Jetons sortie', o.outputTokens ? formatInt(o.outputTokens) : '—'],
     ['Coût entrée', formatLfCost(o.inputCost)],
     ['Coût sortie', formatLfCost(o.outputCost)],
     ['Coût total', formatLfCost(o.totalCost)],
-    ['Observation', <span key="id" className="font-mono text-xs break-all">{o.id}</span>],
-    ['Trace', <span key="t" className="font-mono text-xs break-all">{o.traceId}</span>],
+    [
+      'Observation',
+      <span key="id" className="font-mono text-xs break-all">
+        {o.id}
+      </span>,
+    ],
+    [
+      'Trace',
+      <span key="t" className="font-mono text-xs break-all">
+        {o.traceId}
+      </span>,
+    ],
   ];
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <span className={cn('mb-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px]', meta.className)}>
-            <meta.icon className="size-3" />
-            {meta.label}
-          </span>
+          <span className={cn('text-xs', meta.className)}>{meta.label}</span>
           <h3 className="font-semibold break-words">{o.name}</h3>
         </div>
         {onClose && (
@@ -421,7 +471,12 @@ export function LangfuseObservationDetail({
         )}
       </div>
       {o.statusMessage && (
-        <p className={cn('rounded border px-2 py-1 text-xs', isError ? 'border-red-300 text-red-700 dark:text-red-300' : 'text-muted-foreground')}>
+        <p
+          className={cn(
+            'rounded border px-2 py-1 text-xs',
+            isError ? 'border-destructive text-destructive' : 'text-muted-foreground',
+          )}
+        >
           {o.statusMessage}
         </p>
       )}
@@ -435,21 +490,33 @@ export function LangfuseObservationDetail({
       </dl>
       <IoBlock label="Entrée" text={o.input} truncated={o.inputTruncated} />
       <IoBlock label="Sortie" text={o.output} truncated={o.outputTruncated} />
-      {o.modelParameters && <IoBlock label="Paramètres du modèle" text={JSON.stringify(o.modelParameters, null, 2)} />}
+      {o.modelParameters && (
+        <IoBlock label="Paramètres du modèle" text={JSON.stringify(o.modelParameters, null, 2)} />
+      )}
       {o.metadata && <IoBlock label="Métadonnées" text={JSON.stringify(o.metadata, null, 2)} />}
       {o.url && (
-        <Button asChild className="w-full">
-          <a href={o.url} target="_blank" rel="noopener noreferrer">
-            <ExternalLinkIcon />
-            Voir dans Langfuse
-          </a>
-        </Button>
+        <a
+          href={o.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-sm font-medium underline underline-offset-4 hover:text-signal"
+        >
+          Ouvrir dans Langfuse
+        </a>
       )}
     </div>
   );
 }
 
-function IoBlock({ label, text, truncated }: { label: string; text: string | null; truncated?: boolean }) {
+function IoBlock({
+  label,
+  text,
+  truncated,
+}: {
+  label: string;
+  text: string | null;
+  truncated?: boolean;
+}) {
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">

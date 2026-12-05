@@ -12,7 +12,13 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils';
 
 import { LangfuseObservationDetail } from './langfuse-trace-tree';
-import { formatClock, formatDuration, formatLatency, formatLfCost, formatTokens } from './lf-format';
+import {
+  formatClock,
+  formatDuration,
+  formatLatency,
+  formatLfCost,
+  formatTokens,
+} from './lf-format';
 import { appAgentId, isErrorObservation, type LfObservation } from './model';
 import { LangfuseEmpty, TypeLegend, lfAgentHex, typeMeta } from './shared';
 
@@ -56,7 +62,13 @@ function buildScale(intervals: { start: number; end: number }[]): Scale | null {
       const gap = iv.start - prevEnd;
       const isGap = gap > gapThreshold;
       const len = isGap ? compressed : gap;
-      segments.push({ kind: isGap ? 'gap' : 'active', start: prevEnd, end: iv.start, vStart: v, vEnd: v + len });
+      segments.push({
+        kind: isGap ? 'gap' : 'active',
+        start: prevEnd,
+        end: iv.start,
+        vStart: v,
+        vEnd: v + len,
+      });
       v += len;
     }
     const len = Math.max(iv.end - iv.start, 1);
@@ -133,20 +145,37 @@ function buildSections(observations: LfObservation[]): Section[] {
       sections.set(key, { agent: o.agent, rows: [] });
       baseDepth.set(key, depth);
     }
-    sections.get(key)!.rows.push({ o, depth: Math.max(depth - (baseDepth.get(key) ?? 0), 0), start, end: Math.max(end, start) });
+    sections
+      .get(key)!
+      .rows.push({
+        o,
+        depth: Math.max(depth - (baseDepth.get(key) ?? 0), 0),
+        start,
+        end: Math.max(end, start),
+      });
   }
   return [...sections.values()].sort(
-    (a, b) => sectionRank(a.agent) - sectionRank(b.agent) || (a.rows[0]?.start ?? 0) - (b.rows[0]?.start ?? 0),
+    (a, b) =>
+      sectionRank(a.agent) - sectionRank(b.agent) ||
+      (a.rows[0]?.start ?? 0) - (b.rows[0]?.start ?? 0),
   );
 }
 
-const NICE_STEPS = [100, 250, 500, 1000, 2000, 5000, 10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000];
+const NICE_STEPS = [
+  100, 250, 500, 1000, 2000, 5000, 10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000,
+];
 
 // ---------------------------------------------------------------------------
 // View
 // ---------------------------------------------------------------------------
 
-export function LangfuseTimeline({ observations, className }: { observations: LfObservation[]; className?: string }) {
+export function LangfuseTimeline({
+  observations,
+  className,
+}: {
+  observations: LfObservation[];
+  className?: string;
+}) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = observations.find((o) => o.id === selectedId) ?? null;
 
@@ -160,7 +189,8 @@ export function LangfuseTimeline({ observations, className }: { observations: Lf
       for (const seg of sc.segments) {
         if (seg.kind !== 'active') continue;
         const cands = [seg.start];
-        for (let t = Math.ceil((seg.start - sc.t0) / step) * step + sc.t0; t <= seg.end; t += step) cands.push(t);
+        for (let t = Math.ceil((seg.start - sc.t0) / step) * step + sc.t0; t <= seg.end; t += step)
+          cands.push(t);
         for (const t of cands) {
           const pct = sc.toPct(t);
           if (pct - lastPct < 7) continue;
@@ -180,9 +210,10 @@ export function LangfuseTimeline({ observations, className }: { observations: Lf
       <div className="flex flex-wrap items-center justify-between gap-2">
         <TypeLegend />
         <span className="text-xs text-muted-foreground tabular-nums">
-          {formatClock(new Date(scale.t0).toISOString())} → {formatClock(new Date(scale.tEnd).toISOString())} ·{' '}
-          {formatDuration(scale.tEnd - scale.t0)}
-          {gaps.length ? ` (calcul ${formatDuration(scale.busyMs)})` : ''}
+          De {formatClock(new Date(scale.t0).toISOString())} à{' '}
+          {formatClock(new Date(scale.tEnd).toISOString())}, durée{' '}
+          <span className="text-foreground">{formatDuration(scale.tEnd - scale.t0)}</span>
+          {gaps.length ? `, dont calcul ${formatDuration(scale.busyMs)}` : ''}
         </span>
       </div>
       <div className="overflow-x-auto">
@@ -204,17 +235,26 @@ export function LangfuseTimeline({ observations, className }: { observations: Lf
           <div className="relative">
             <div className="pointer-events-none absolute inset-y-0 right-0 left-[252px]">
               {ticks.map((tk) => (
-                <div key={tk.t} className="absolute inset-y-0 border-l border-dashed border-border/70" style={{ left: `${tk.pct}%` }} />
+                <div
+                  key={tk.t}
+                  className="absolute inset-y-0 border-l border-dashed border-border/70"
+                  style={{ left: `${tk.pct}%` }}
+                />
               ))}
               {gaps.map((g) => (
                 <div
                   key={g.start}
                   className="absolute inset-y-0 flex flex-col items-center justify-center gap-1 border-x border-dashed border-primary/40 bg-[repeating-linear-gradient(135deg,transparent_0_6px,color-mix(in_oklab,var(--primary)_10%,transparent)_6px_12px)] px-1 text-center text-[10px] leading-tight font-medium text-primary"
-                  style={{ left: `${(g.vStart / scale.vTotal) * 100}%`, width: `${((g.vEnd - g.vStart) / scale.vTotal) * 100}%` }}
+                  style={{
+                    left: `${(g.vStart / scale.vTotal) * 100}%`,
+                    width: `${((g.vEnd - g.vStart) / scale.vTotal) * 100}%`,
+                  }}
                 >
                   <HandIcon className="size-3.5" />
                   <span>Pause</span>
-                  <span className="text-muted-foreground tabular-nums">{formatDuration(g.end - g.start)}</span>
+                  <span className="text-muted-foreground tabular-nums">
+                    {formatDuration(g.end - g.start)}
+                  </span>
                 </div>
               ))}
             </div>
@@ -227,9 +267,13 @@ export function LangfuseTimeline({ observations, className }: { observations: Lf
                       {id ? (
                         <AgentBadge agent={id} />
                       ) : (
-                        <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Hors agent</span>
+                        <span className="text-xs font-medium text-muted-foreground">
+                          Hors agent
+                        </span>
                       )}
-                      <span className="text-[11px] text-muted-foreground">{sec.rows.length} obs.</span>
+                      <span className="text-[11px] text-muted-foreground">
+                        {sec.rows.length} obs.
+                      </span>
                     </div>
                     <div />
                   </div>
@@ -259,9 +303,10 @@ export function LangfuseTimeline({ observations, className }: { observations: Lf
 
 function barLabel(o: LfObservation): string {
   const parts = [formatLatency(o.latencyMs)];
-  if (o.inputTokens || o.outputTokens) parts.push(`${formatTokens(o.inputTokens, o.outputTokens)} tok`);
+  if (o.inputTokens || o.outputTokens)
+    parts.push(`${formatTokens(o.inputTokens, o.outputTokens)} jetons`);
   if (o.totalCost) parts.push(formatLfCost(o.totalCost));
-  return parts.join(' · ');
+  return parts.join(', ');
 }
 
 function TimelineRow({
@@ -281,7 +326,11 @@ function TimelineRow({
   const right = scale.toPct(row.end);
   const width = Math.max(right - left, 0.5);
   const isError = isErrorObservation(o);
-  const color = isError ? '#ef4444' : o.type === 'AGENT' ? lfAgentHex(o.agent) : meta.hex;
+  const color = isError
+    ? 'var(--destructive)'
+    : o.type === 'AGENT'
+      ? lfAgentHex(o.agent)
+      : meta.hex;
   const label = barLabel(o);
   const placement = right < 66 ? 'after' : left > 34 ? 'before' : 'inside';
   return (
@@ -289,16 +338,30 @@ function TimelineRow({
       <button
         type="button"
         onClick={onSelect}
-        className={cn('flex min-w-0 items-center gap-1.5 rounded px-1 text-left hover:bg-muted/60', selected && 'bg-muted')}
+        className={cn(
+          'flex min-w-0 items-center gap-1.5 rounded px-1 text-left hover:bg-muted/60',
+          selected && 'bg-muted',
+        )}
         style={{ paddingLeft: 4 + row.depth * 14 }}
       >
-        <span className={cn('flex size-4 shrink-0 items-center justify-center rounded', meta.className)}>
+        <span
+          className={cn('flex size-4 shrink-0 items-center justify-center rounded', meta.className)}
+        >
           <meta.icon className="size-2.5" />
         </span>
-        <span className={cn('truncate text-xs', o.type === 'AGENT' && 'font-semibold', isError && 'text-red-600')} title={o.name}>
+        <span
+          className={cn(
+            'truncate text-xs',
+            o.type === 'AGENT' && 'font-semibold',
+            isError && 'text-red-600',
+          )}
+          title={o.name}
+        >
           {o.name}
         </span>
-        {o.model && <span className="truncate font-mono text-[10px] text-muted-foreground">{o.model}</span>}
+        {o.model && (
+          <span className="truncate font-mono text-[10px] text-muted-foreground">{o.model}</span>
+        )}
       </button>
       <div className="relative h-6">
         <Tooltip>
@@ -315,7 +378,9 @@ function TimelineRow({
               aria-label={`${o.name} — ${label}`}
             >
               {placement === 'inside' && (
-                <span className="block truncate px-2 text-left text-[10px] font-medium text-white tabular-nums">{label}</span>
+                <span className="block truncate px-2 text-left text-[10px] font-medium text-white tabular-nums">
+                  {label}
+                </span>
               )}
             </button>
           </TooltipTrigger>
@@ -324,10 +389,10 @@ function TimelineRow({
               <span className="font-semibold">{o.name}</span>
               <span>
                 {meta.label}
-                {o.agent ? ` · ${o.agent}` : ''}
+                {o.agent ? `, ${o.agent}` : ''}
               </span>
               <span className="tabular-nums">
-                {formatClock(o.startTime)} · {label}
+                {formatClock(o.startTime)}, {label}
               </span>
               {o.statusMessage && <span>{o.statusMessage}</span>}
             </div>
