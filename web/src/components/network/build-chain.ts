@@ -4,7 +4,9 @@
 
 import { agentLabel, formatCost, formatDuration, formatInt } from '@/components/agents/format';
 import { formatQty } from '@/components/shared/qty-range';
-import { RUN_STATUS_LABELS, STATE_COLORS, STATE_LABELS, STATES, storeLabel } from '@/lib/constants';
+import { RUN_STATUS_LABELS, STATE_LABELS, STATES, storeLabel } from '@/lib/constants';
+import { shortItemName } from '@/components/decisions';
+import { withItemNames } from '@/lib/item-names';
 import type { AgentCall, ActionStatus, Run, StateId } from '@/lib/types';
 
 import type { GraphSpec, SpecEdge, SpecNode } from './graph-types';
@@ -16,7 +18,6 @@ import {
   REVISED_HEX,
   STATUS_HEX,
   STATUS_SHORT,
-  agentHex,
   chainStats,
   frameStatus,
   humanSteps,
@@ -36,19 +37,23 @@ import {
 
 const COL = {
   chain: 0,
-  sig: 250,
-  agent: 520,
-  trans: 790,
-  h1: 1160,
-  sup: 1430,
-  ord: 1700,
-  h2: 2070,
-  sandbox: 2330,
+  sig: 300,
+  agent: 620,
+  trans: 940,
+  h1: 1380,
+  sup: 1700,
+  ord: 2020,
+  h2: 2460,
+  sandbox: 2780,
 };
-const ROW = 124;
+const ROW = 150;
 const STATE_GAP = 70;
 
-export function chainLayoutKey(decisions: DecisionRec[], signals: SignalRec[], states: StateId[]): string {
+export function chainLayoutKey(
+  decisions: DecisionRec[],
+  signals: SignalRec[],
+  states: StateId[],
+): string {
   return `${decisions.map((d) => `${d.id}:${d.stage}:${d.state}`).join(',')}|${signals
     .map((s) => s.id)
     .join(',')}|${states.join(',')}|${replacementPairs(decisions)
@@ -56,7 +61,11 @@ export function chainLayoutKey(decisions: DecisionRec[], signals: SignalRec[], s
     .join(',')}`;
 }
 
-export function computeChainLayout(decisions: DecisionRec[], signals: SignalRec[], states: StateId[]): Map<string, XY> {
+export function computeChainLayout(
+  decisions: DecisionRec[],
+  signals: SignalRec[],
+  states: StateId[],
+): Map<string, XY> {
   const pos = new Map<string, XY>();
   const transfers = decisions.filter((d) => d.stage === 'state');
   const orders = decisions.filter((d) => d.stage === 'supervisor');
@@ -81,10 +90,14 @@ export function computeChainLayout(decisions: DecisionRec[], signals: SignalRec[
     orderedStates.map((s) => ({ id: s, y: agentY.get(s) ?? 0 })),
     150,
   );
-  for (const st of orderedStates) pos.set(CHAIN_IDS.agent(st), { x: COL.agent, y: agentPacked.get(st) ?? 0 });
+  for (const st of orderedStates)
+    pos.set(CHAIN_IDS.agent(st), { x: COL.agent, y: agentPacked.get(st) ?? 0 });
 
   const sigPacked = pack(
-    signals.map((s) => ({ id: s.id, y: agentPacked.get(s.state) ?? mean([...agentPacked.values()]) })),
+    signals.map((s) => ({
+      id: s.id,
+      y: agentPacked.get(s.state) ?? mean([...agentPacked.values()]),
+    })),
     ROW,
   );
   for (const s of signals) pos.set(s.id, { x: COL.sig, y: sigPacked.get(s.id) ?? 0 });
@@ -98,7 +111,8 @@ export function computeChainLayout(decisions: DecisionRec[], signals: SignalRec[
     }),
     ROW,
   );
-  for (const o of orders) pos.set(CHAIN_IDS.decision(o.id), { x: COL.ord, y: ordPacked.get(o.id) ?? 0 });
+  for (const o of orders)
+    pos.set(CHAIN_IDS.decision(o.id), { x: COL.ord, y: ordPacked.get(o.id) ?? 0 });
 
   const tYs = transfers.map((d) => pos.get(CHAIN_IDS.decision(d.id))?.y ?? 0);
   const oYs = orders.map((d) => pos.get(CHAIN_IDS.decision(d.id))?.y ?? 0);
@@ -114,15 +128,20 @@ export function computeChainLayout(decisions: DecisionRec[], signals: SignalRec[
 }
 
 function statsLine(s: AgentStats | null): string[] {
-  if (!s || (!s.duration_ms && !s.tokens_in && !s.tokens_out && !s.running)) return ['pas encore lancé'];
-  const tok = s.tokens_in || s.tokens_out ? `${formatInt(s.tokens_in + s.tokens_out)} tokens` : null;
+  if (!s || (!s.duration_ms && !s.tokens_in && !s.tokens_out && !s.running))
+    return ['pas encore lancé'];
+  const tok =
+    s.tokens_in || s.tokens_out ? `${formatInt(s.tokens_in + s.tokens_out)} tokens` : null;
   return [
     [tok, formatCost(s.cost_usd)].filter(Boolean).join(' · '),
     `${s.running ? 'en cours · ' : ''}${formatDuration(s.duration_ms)}`,
   ];
 }
 
-function humanSub(list: DecisionRec[], statusOf: (d: DecisionRec) => ActionStatus | null): string[] {
+function humanSub(
+  list: DecisionRec[],
+  statusOf: (d: DecisionRec) => ActionStatus | null,
+): string[] {
   const st = list.map(statusOf).filter((s): s is ActionStatus => s !== null);
   const ok = st.filter((s) => s === 'approved' || s === 'executed_sandbox').length;
   const ko = st.filter((s) => s === 'rejected').length;
@@ -163,12 +182,13 @@ export function buildChain(args: {
           title: 'Chaîne de prévision (code, pas un agent)',
           lines: ['SQL ClickHouse → Timestral → backtest → signaux', ...statsLine(cs)],
         },
-        tooltip: 'Du code : SQL ClickHouse → Timestral → backtest → signaux par magasin et catégorie',
+        tooltip:
+          'Du code : SQL ClickHouse → Timestral → backtest → signaux par magasin et catégorie',
         visual: {
           r: 54,
           fill: '#334155',
           ring: '#94a3b8',
-          ringWidth: 5,
+          ringWidth: 2,
           icon: 'cpu',
           textColor: '#fff',
           caption: 'Chaîne de prévision',
@@ -184,25 +204,28 @@ export function buildChain(args: {
     (s) =>
       revealed(s.id) &&
       stateOk(s.state) &&
-      (!filters.search.trim() || (s.item ?? '').toLowerCase().includes(filters.search.trim().toLowerCase()) || !s.item),
+      (!filters.search.trim() ||
+        (s.item ?? '').toLowerCase().includes(filters.search.trim().toLowerCase()) ||
+        !s.item),
   );
   for (const s of visibleSignals) {
     const need = s.days !== null;
-    const hex = need ? '#dc2626' : '#0891b2';
+    const hex = need ? '#b45309' : '#64748b';
     nodes.push({
       id: s.id,
       ...at(s.id),
       data: {
         entity: { type: 'signal', signal: s },
-        tooltip: s.message,
+        tooltip: withItemNames(s.message),
         visual: {
           r: s.severity === 'high' ? 40 : s.severity === 'medium' ? 34 : 30,
           fill: `${hex}1a`,
           ring: hex,
-          ringWidth: 5,
+          ringWidth: 2,
           text: need ? `${s.days} j` : '+',
           textColor: need ? '#b91c1c' : '#0e7490',
-          caption: s.item ?? `${s.stores.length} magasin(s) ${s.state}`,
+          caption: s.item ? shortItemName(s.item) : `${s.stores.length} magasin(s) ${s.state}`,
+          captionSmall: s.item ?? undefined,
           sub: [need ? 'signal de rupture' : 'signal d’excédent'],
           dashedRing: s.reliability !== 'reliable',
         },
@@ -221,19 +244,23 @@ export function buildChain(args: {
   for (const st of states) {
     const id = CHAIN_IDS.agent(st);
     const agent = `state_agent_${st}`;
-    if (!revealed(id) || (filters.agent !== 'all' && filters.agent !== agent && filters.agent !== 'supervisor')) continue;
+    if (
+      !revealed(id) ||
+      (filters.agent !== 'all' && filters.agent !== agent && filters.agent !== 'supervisor')
+    )
+      continue;
     const stats = statsFor(agent, run.timeline, calls);
     nodes.push({
       id,
       ...at(id),
       data: {
         entity: { type: 'agent', agent, stats },
-        tooltip: run.states[st]?.summary ?? stats?.summary ?? agentLabel(agent),
+        tooltip: withItemNames(run.states[st]?.summary ?? stats?.summary ?? agentLabel(agent)),
         visual: {
           r: 50,
-          fill: STATE_COLORS[st].hex,
-          ring: `${STATE_COLORS[st].hex}55`,
-          ringWidth: 8,
+          fill: '#334155',
+          ring: '#33415533',
+          ringWidth: 3,
           text: st,
           textColor: '#fff',
           icon: 'bot',
@@ -251,7 +278,7 @@ export function buildChain(args: {
         id: `e_${s.id}_${id}`,
         source: s.id,
         target: id,
-        data: { color: STATE_COLORS[st].hex, width: 3, opacity: 0.75, curvature: 0, arrow: true },
+        data: { color: NEUTRAL_HEX, width: 1.5, opacity: 0.6, curvature: 0, arrow: true },
       });
     }
     if (!mySignals.length && revealed(CHAIN_IDS.chain)) {
@@ -281,10 +308,10 @@ export function buildChain(args: {
         : status === 'superseded'
           ? 'remplacée sur consigne de l’humain'
           : status === 'rejected'
-          ? 'refusée par l’humain'
-          : d.signed != null
-            ? `${STATUS_SHORT[status]} · ${formatQty(d.signed)} signées`
-            : STATUS_SHORT[status];
+            ? 'refusée par l’humain'
+            : d.signed != null
+              ? `${STATUS_SHORT[status]} · ${formatQty(d.signed)} signées`
+              : STATUS_SHORT[status];
     nodes.push({
       id,
       ...at(id),
@@ -294,13 +321,16 @@ export function buildChain(args: {
           r: Math.round(24 + 16 * Math.sqrt(d.qtyQ90 / maxQ)),
           fill: color,
           ring: `${color}44`,
-          ringWidth: 6,
+          ringWidth: 2,
           text: formatQty(d.qtyMed),
           textSmall: `q90 ${formatQty(d.qtyQ90)}`,
           textColor: '#fff',
-          caption: d.item,
+          caption: shortItemName(d.item),
+          captionSmall: d.item,
           sub: [
-            d.kind === 'transfer' ? `${d.from} → ${storeLabel(d.to)}` : `→ ${storeLabel(d.to)}`,
+            d.kind === 'transfer'
+              ? `${storeLabel(d.from)} → ${storeLabel(d.to)}`
+              : `→ ${storeLabel(d.to)}`,
             decided,
           ],
           captionSide: 'right',
@@ -315,7 +345,7 @@ export function buildChain(args: {
       id: `e_prop_${d.id}`,
       source: agentNode,
       target: id,
-      data: { color: agentHex(d.agent), width: 2.5, opacity: 0.85, curvature: 0, arrow: true },
+      data: { color: NEUTRAL_HEX, width: 1.5, opacity: 0.6, curvature: 0, arrow: true },
     });
     for (const s of visibleSignals) {
       if (!signalMatches(s, d)) continue;
@@ -404,7 +434,11 @@ export function buildChain(args: {
   const transfers = decisions.filter((d) => d.stage === 'state');
   const orders = decisions.filter((d) => d.stage === 'supervisor');
   const waitingStep = (s?: { status?: string; duration_ms: number }) =>
-    s ? (s.status === 'waiting_human' ? 'en attente de signature' : `a décidé en ${formatDuration(s.duration_ms)}`) : null;
+    s
+      ? s.status === 'waiting_human'
+        ? 'en attente de signature'
+        : `a décidé en ${formatDuration(s.duration_ms)}`
+      : null;
 
   if (revealed(CHAIN_IDS.human1) || !frame.revealed) {
     const wait = run.status === 'awaiting_state_approval';
@@ -415,14 +449,17 @@ export function buildChain(args: {
         entity: {
           type: 'step',
           title: 'Humain n°1 — responsable d’État',
-          lines: ['Approuve, modifie ou refuse chaque transfert.', ...humanSub(transfers, statusOf)],
+          lines: [
+            'Approuve, modifie ou refuse chaque transfert.',
+            ...humanSub(transfers, statusOf),
+          ],
         },
         tooltip: 'Arrêt humain n°1 : le responsable d’État signe chaque transfert',
         visual: {
           r: 50,
           fill: '#0f172a',
           ring: wait ? '#7c3aed' : '#cbd5e1',
-          ringWidth: wait ? 8 : 5,
+          ringWidth: wait ? 3 : 2,
           icon: 'user',
           textColor: '#fff',
           caption: 'Humain n°1',
@@ -435,19 +472,26 @@ export function buildChain(args: {
   }
 
   const supRevealed = revealed(CHAIN_IDS.supervisor);
-  if (supRevealed && (filters.agent === 'all' || filters.agent === 'supervisor' || filters.agent.startsWith('state_agent'))) {
+  if (
+    supRevealed &&
+    (filters.agent === 'all' ||
+      filters.agent === 'supervisor' ||
+      filters.agent.startsWith('state_agent'))
+  ) {
     const stats = statsFor('supervisor', run.timeline, calls);
     nodes.push({
       id: CHAIN_IDS.supervisor,
       ...at(CHAIN_IDS.supervisor),
       data: {
         entity: { type: 'agent', agent: 'supervisor', stats },
-        tooltip: run.supervisor?.summary ?? 'Superviseur : arbitre les commandes fournisseur',
+        tooltip:
+          withItemNames(run.supervisor?.summary ?? '') ||
+          'Superviseur : arbitre les commandes fournisseur',
         visual: {
           r: 54,
-          fill: agentHex('supervisor'),
-          ring: `${agentHex('supervisor')}55`,
-          ringWidth: 8,
+          fill: '#334155',
+          ring: '#33415533',
+          ringWidth: 2,
           icon: 'crown',
           textColor: '#fff',
           caption: 'Superviseur',
@@ -483,14 +527,17 @@ export function buildChain(args: {
         entity: {
           type: 'step',
           title: 'Humain n°2 — responsable national',
-          lines: ['Approuve, modifie ou refuse chaque commande fournisseur.', ...humanSub(orders, statusOf)],
+          lines: [
+            'Approuve, modifie ou refuse chaque commande fournisseur.',
+            ...humanSub(orders, statusOf),
+          ],
         },
         tooltip: 'Arrêt humain n°2 : le responsable national signe chaque commande',
         visual: {
           r: 50,
           fill: '#0f172a',
           ring: wait ? '#7c3aed' : '#cbd5e1',
-          ringWidth: wait ? 8 : 5,
+          ringWidth: wait ? 3 : 2,
           icon: 'user',
           textColor: '#fff',
           caption: 'Humain n°2',
@@ -511,18 +558,24 @@ export function buildChain(args: {
         entity: {
           type: 'step',
           title: 'Bac à sable',
-          lines: ['Les actions approuvées sont « exécutées » sans rien toucher de réel.', `${executed.length} exécutée(s)`],
+          lines: [
+            'Les actions approuvées sont « exécutées » sans rien toucher de réel.',
+            `${executed.length} exécutée(s)`,
+          ],
         },
         tooltip: 'Bac à sable : rien de réel n’est modifié',
         visual: {
           r: 46,
           fill: '#f1f5f9',
           ring: executed.length ? STATUS_HEX.executed_sandbox : '#cbd5e1',
-          ringWidth: 6,
+          ringWidth: 2,
           icon: 'box',
           textColor: '#0f172a',
           caption: 'Bac à sable',
-          sub: [`${executed.length} exécutée(s)`, run.status === 'done' ? RUN_STATUS_LABELS.done : ''].filter(Boolean),
+          sub: [
+            `${executed.length} exécutée(s)`,
+            run.status === 'done' ? RUN_STATUS_LABELS.done : '',
+          ].filter(Boolean),
         },
       },
     });

@@ -121,6 +121,16 @@ function neighbourhood(spec: GraphSpec, nodeIds: string[], edgeIds: string[] = [
 // Explorer
 // ---------------------------------------------------------------------------
 
+const CHAIN_STEPS = [
+  '1. Prévision',
+  '2. Risques détectés',
+  '3. Propositions des agents',
+  '4. Signature humaine',
+  '5. Commandes du superviseur',
+  '6. Signature',
+  '7. Bac à sable : exécuté sans effet réel',
+];
+
 export function GraphExplorer() {
   const { runId, run, isLoading, error, hrefWithRun } = useRunContext();
   const flow = useFlowGraph(runId);
@@ -154,9 +164,18 @@ export function GraphExplorer() {
   const states = useMemo(() => (run ? stateAgentOrder(run, decisions) : []), [run, decisions]);
 
   const netKey = useMemo(() => networkLayoutKey(flowNodes, decisions), [flowNodes, decisions]);
-  const netLayout = useMemo(() => computeNetworkLayout(flowNodes, decisions), [flowNodes, decisions]);
-  const chainKey = useMemo(() => chainLayoutKey(decisions, signals, states), [decisions, signals, states]);
-  const chainLayout = useMemo(() => computeChainLayout(decisions, signals, states), [decisions, signals, states]);
+  const netLayout = useMemo(
+    () => computeNetworkLayout(flowNodes, decisions),
+    [flowNodes, decisions],
+  );
+  const chainKey = useMemo(
+    () => chainLayoutKey(decisions, signals, states),
+    [decisions, signals, states],
+  );
+  const chainLayout = useMemo(
+    () => computeChainLayout(decisions, signals, states),
+    [decisions, signals, states],
+  );
 
   const fullFrame = useMemo(() => frameAt(events, null), [events]);
   const spec = useMemo<GraphSpec>(() => {
@@ -164,7 +183,15 @@ export function GraphExplorer() {
     const build = (f: typeof frame) =>
       mode === 'network'
         ? buildNetwork({ flowNodes, decisions, frame: f, filters, layout: netLayout })
-        : buildChain({ run, decisions, signals, calls: calls.data, frame: f, filters, layout: chainLayout });
+        : buildChain({
+            run,
+            decisions,
+            signals,
+            calls: calls.data,
+            frame: f,
+            filters,
+            layout: chainLayout,
+          });
     const current = build(frame);
     if (!frame.revealed) return current;
     // Replay: what is not revealed yet stays as a faint placeholder (stable viewport for the video).
@@ -175,7 +202,19 @@ export function GraphExplorer() {
       nodes: full.nodes.map((n) => nodes.get(n.id) ?? { ...n, data: { ...n.data, ghost: true } }),
       edges: full.edges.map((e) => edges.get(e.id) ?? { ...e, data: { ...e.data, ghost: true } }),
     };
-  }, [mode, run, flowNodes, decisions, signals, calls.data, frame, fullFrame, filters, netLayout, chainLayout]);
+  }, [
+    mode,
+    run,
+    flowNodes,
+    decisions,
+    signals,
+    calls.data,
+    frame,
+    fullFrame,
+    filters,
+    netLayout,
+    chainLayout,
+  ]);
 
   const shownCount = useMemo(
     () =>
@@ -188,10 +227,12 @@ export function GraphExplorer() {
   const agents = useMemo(() => [...new Set(decisions.map((d) => d.agent))].sort(), [decisions]);
 
   const highlight = useMemo(() => {
-    if (selectedNodeId && spec.nodes.some((n) => n.id === selectedNodeId)) return neighbourhood(spec, [selectedNodeId]);
+    if (selectedNodeId && spec.nodes.some((n) => n.id === selectedNodeId))
+      return neighbourhood(spec, [selectedNodeId]);
     if (selectedActionId) {
       const nodeId = CHAIN_IDS.decision(selectedActionId);
-      if (mode === 'chain' && spec.nodes.some((n) => n.id === nodeId)) return neighbourhood(spec, [nodeId]);
+      if (mode === 'chain' && spec.nodes.some((n) => n.id === nodeId))
+        return neighbourhood(spec, [nodeId]);
       const edgeId = `dec_${selectedActionId}`;
       if (spec.edges.some((e) => e.id === edgeId)) return neighbourhood(spec, [], [edgeId]);
     }
@@ -214,7 +255,15 @@ export function GraphExplorer() {
       setHoveredEdge,
       onDecision,
     }),
-    [highlight, selectedNodeId, selectedActionId, frame.focusActionId, frame.focusNodeId, hoveredEdgeId, onDecision],
+    [
+      highlight,
+      selectedNodeId,
+      selectedActionId,
+      frame.focusActionId,
+      frame.focusNodeId,
+      hoveredEdgeId,
+      onDecision,
+    ],
   );
 
   const onNodeClick = useCallback((n: SpecNode) => {
@@ -274,8 +323,8 @@ export function GraphExplorer() {
             )}
           </h1>
           <p className="text-base text-muted-foreground">
-            Qui a décidé quoi, pourquoi, et ce qui s’est passé. Cliquez une décision pour l’ouvrir, un nœud pour
-            isoler son voisinage.
+            Qui a décidé quoi, pourquoi, et ce qui s’est passé. Cliquez une décision pour l’ouvrir,
+            un nœud pour isoler son voisinage.
           </p>
         </div>
         <ToggleGroup
@@ -291,10 +340,16 @@ export function GraphExplorer() {
           }}
           aria-label="Disposition du graphe"
         >
-          <ToggleGroupItem value="network" className="h-10 px-4 text-base data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">
+          <ToggleGroupItem
+            value="network"
+            className="h-10 px-4 text-base data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+          >
             <NetworkIcon /> Réseau logistique
           </ToggleGroupItem>
-          <ToggleGroupItem value="chain" className="h-10 px-4 text-base data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">
+          <ToggleGroupItem
+            value="chain"
+            className="h-10 px-4 text-base data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+          >
             <WorkflowIcon /> Chaîne de décision
           </ToggleGroupItem>
         </ToggleGroup>
@@ -321,6 +376,21 @@ export function GraphExplorer() {
         onSeek={(s) => dispatch({ type: 'seek', step: s })}
         onShowAll={() => dispatch({ type: 'showAll' })}
       />
+
+      <div className="flex flex-col gap-1.5">
+        <p className="text-base text-foreground">
+          {mode === 'network'
+            ? 'Chaque flèche est une décision proposée par un agent : un transfert de stock entre deux magasins du même État, ou une commande au fournisseur. Épaisseur = quantité médiane. Survolez une flèche pour la lire en clair, cliquez pour voir pourquoi et décider.'
+            : 'De gauche à droite : la prévision Timestral détecte un risque, l’agent d’État propose, un humain signe, le superviseur commande, rien ne part sans signature.'}
+        </p>
+        {mode === 'chain' && (
+          <ol className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            {CHAIN_STEPS.map((s) => (
+              <li key={s}>{s}</li>
+            ))}
+          </ol>
+        )}
+      </div>
 
       <div className="flex gap-4">
         <div className="relative h-[calc(100svh-22rem)] min-h-[560px] min-w-0 flex-1 overflow-hidden rounded-lg border bg-card">
@@ -353,7 +423,9 @@ export function GraphExplorer() {
                     onClose={() => setSelectedNodeId(null)}
                   />
                 ) : notice ? (
-                  <div className="rounded-lg border bg-card/95 px-4 py-3 text-base font-medium shadow">{notice}</div>
+                  <div className="rounded-lg border bg-card/95 px-4 py-3 text-base font-medium shadow">
+                    {notice}
+                  </div>
                 ) : null
               }
             />
@@ -361,12 +433,20 @@ export function GraphExplorer() {
         </div>
         {wide && selectedActionId && (
           <aside className="w-[440px] shrink-0">
-            <DecisionInspector actionId={selectedActionId} onClose={() => setSelectedActionId(null)} variant="panel" />
+            <DecisionInspector
+              actionId={selectedActionId}
+              onClose={() => setSelectedActionId(null)}
+              variant="panel"
+            />
           </aside>
         )}
       </div>
       {!wide && (
-        <DecisionInspector actionId={selectedActionId} onClose={() => setSelectedActionId(null)} variant="sheet" />
+        <DecisionInspector
+          actionId={selectedActionId}
+          onClose={() => setSelectedActionId(null)}
+          variant="sheet"
+        />
       )}
 
       <GraphLegend mode={mode} />

@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 
 import { RevisionCard } from './revision-card';
 import { formatDateTime, SEND_PLACEHOLDER, steeringSuggestions } from './steering-utils';
+import { withItemNames } from '@/lib/item-names';
 
 export interface SteerBoxProps {
   /** Action under discussion (any status: the box explains why it cannot be steered). */
@@ -52,7 +53,8 @@ export function SteerBox({ actionId, onRevised, by = DEFAULT_DECIDER, className 
     id ? (run?.actions.find((a) => a.action_id === id) ?? revised[id]) : undefined;
 
   let blocker: string | null = null;
-  if (notAvailable) blocker = `${STEERING_UNAVAILABLE_MESSAGE} : la conversation et les révisions sont désactivées.`;
+  if (notAvailable)
+    blocker = `${STEERING_UNAVAILABLE_MESSAGE} : la conversation et les révisions sont désactivées.`;
   else if (!run) blocker = 'Exécution en cours de chargement.';
   else if (!action) blocker = 'Proposition introuvable dans l’exécution courante.';
   else if (action.status === 'superseded')
@@ -105,11 +107,15 @@ export function SteerBox({ actionId, onRevised, by = DEFAULT_DECIDER, className 
     inputRef.current?.focus();
   }
 
-  const agent = action?.payload.proposed_by ?? messages.find((m) => m.role === 'agent')?.agent ?? '';
+  const agent =
+    action?.payload.proposed_by ?? messages.find((m) => m.role === 'agent')?.agent ?? '';
   const supersededBy = action?.status === 'superseded' ? action.superseded_by : null;
 
   return (
-    <section className={cn('flex flex-col gap-3', className)} aria-label="Conversation avec l’agent">
+    <section
+      className={cn('flex flex-col gap-3', className)}
+      aria-label="Conversation avec l’agent"
+    >
       <header className="flex flex-wrap items-center gap-2 text-sm">
         <span className="font-medium">Piloter l’agent</span>
         {agent && <AgentBadge agent={agent} />}
@@ -130,7 +136,8 @@ export function SteerBox({ actionId, onRevised, by = DEFAULT_DECIDER, className 
           </>
         ) : thread.error && !notAvailable ? (
           <p className="text-sm text-unreliable">
-            Impossible de charger la conversation : {thread.error instanceof Error ? thread.error.message : ''}
+            Impossible de charger la conversation :{' '}
+            {thread.error instanceof Error ? thread.error.message : ''}
           </p>
         ) : notAvailable ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -157,7 +164,12 @@ export function SteerBox({ actionId, onRevised, by = DEFAULT_DECIDER, className 
       </div>
 
       {supersededBy && onRevised && (
-        <Button variant="outline" size="sm" className="self-start" onClick={() => onRevised(supersededBy)}>
+        <Button
+          variant="outline"
+          size="sm"
+          className="self-start"
+          onClick={() => onRevised(supersededBy)}
+        >
           Continuer sur la nouvelle proposition ({supersededBy})
         </Button>
       )}
@@ -208,8 +220,8 @@ export function SteerBox({ actionId, onRevised, by = DEFAULT_DECIDER, className 
         ) : (
           <p className="flex items-center gap-1 text-xs text-muted-foreground">
             <CornerDownLeftIcon className="size-3" aria-hidden />
-            Entrée pour envoyer, Maj + Entrée pour aller à la ligne. Une consigne remplace la proposition par une
-            révision, toujours soumise à votre validation.
+            Entrée pour envoyer, Maj + Entrée pour aller à la ligne. Une consigne remplace la
+            proposition par une révision, toujours soumise à votre validation.
           </p>
         )}
       </form>
@@ -228,7 +240,8 @@ function MessageBubble({
   after: Action | undefined;
   onOpen?: (id: string) => void;
 }) {
-  if (message.role === 'human') return <HumanBubble text={message.text} by={message.by} at={message.at} />;
+  if (message.role === 'human')
+    return <HumanBubble text={message.text} by={message.by} at={message.at} />;
   return (
     <div className="flex max-w-[90%] flex-col items-start gap-1.5 self-start">
       <div className="flex items-center gap-2">
@@ -236,7 +249,7 @@ function MessageBubble({
         <span className="text-[11px] text-muted-foreground">{formatDateTime(message.at)}</span>
       </div>
       <div className="rounded-2xl rounded-tl-sm border bg-background px-3 py-2 text-sm whitespace-pre-line shadow-xs">
-        {message.text}
+        {withItemNames(message.text)}
       </div>
       {message.revised_action_id && (
         <RevisionCard before={before} after={after} onOpen={onOpen} className="w-full" />

@@ -17,12 +17,13 @@ import {
   Popup,
   TileLayer,
   Tooltip,
-  useMap,
   useMapEvents,
 } from 'react-leaflet';
 
 import { formatQty } from '@/components/shared/qty-range';
 import { StoreName } from '@/components/shared/store-name';
+import { edgeSentence, nodeSentence } from '@/components/graph/flow-graph';
+import { itemName } from '@/lib/item-names';
 import {
   ACTION_STATUS_LABELS,
   RELIABILITY_LABELS,
@@ -32,7 +33,7 @@ import {
   STORES,
   storeLabel,
 } from '@/lib/constants';
-import { DC_GEO, NATIONAL_BOUNDS, pointAlong, STATE_OUTLINES, STORE_GEO } from '@/lib/geo';
+import { DC_GEO, NATIONAL_BOUNDS, STATE_OUTLINES, STORE_GEO } from '@/lib/geo';
 import type { FlowNode, StateId } from '@/lib/types';
 
 import { AgentBadge, useDecisionStory } from '@/components/decision-inspector';
@@ -107,13 +108,9 @@ export default function RouteMap(props: RouteMapProps) {
           />
         )}
 
-        {/* Panes mount their children once created: halos < routes < stores. */}
-        <Pane name="carte-pulse" style={{ zIndex: 390 }}>
-          <AlertPulses storeNodes={props.storeNodes} alertStores={props.alertStores} />
-        </Pane>
+        {/* Panes mount their children once created: routes < stores. No pulse / flowing dots. */}
         <Pane name="carte-routes" style={{ zIndex: 410 }}>
           <Routes {...props} detail={detail} />
-          <FlowDots routes={props.routes} />
         </Pane>
         <Pane name="carte-stores" style={{ zIndex: 420 }}>
           <Stores {...props} detail={detail} />
@@ -287,11 +284,10 @@ function RouteArc({
   const e = route.edge;
   const color = ROUTE_COLORS[e.status];
   const rejected = e.status === 'rejected' || e.status === 'superseded';
-  const w = qtyWeight(e.qty_median, maxQty) + (selected ? 2.5 : 0);
-  const halo = qtyWeight(e.qty_q90, maxQty) + 6 + (selected ? 4 : 0);
+  const w = qtyWeight(e.qty_median, maxQty) + (selected ? 1.5 : 0);
+  const halo = qtyWeight(e.qty_q90, maxQty);
   const dash = dashFor(e);
-  const flowClass =
-    e.status === 'pending' ? (dash === '7 9' ? 'carte-flow-16' : 'carte-flow-24') : 'carte-appear';
+  const flowClass = 'carte-appear';
   const baseOpacity = rejected ? 0.5 : 0.95;
   const opacity = dimmed ? baseOpacity * 0.3 : baseOpacity;
   const handlers = useMemo(() => ({ click: onClick }), [onClick]);
@@ -302,18 +298,7 @@ function RouteArc({
 
   return (
     <>
-      {/* Uncertainty halo: width ∝ q90. */}
-      <Polyline
-        positions={route.arc.points}
-        interactive={false}
-        pathOptions={{
-          color,
-          weight: halo,
-          opacity: dimmed ? 0.05 : rejected ? 0.08 : selected ? 0.32 : 0.18,
-          lineCap: 'round',
-        }}
-      />
-      {/* Main stroke: width ∝ median, dashes flow while pending. */}
+      {/* Single stroke: width ∝ median quantity, colour = status. */}
       <Polyline
         positions={route.arc.points}
         className={flowClass}
@@ -342,8 +327,8 @@ function RouteArc({
         interactive={false}
         opacity={dimmed ? 0.3 : 1}
       />
-      {/* Midpoint label: « médiane · q90 » + proposing agent. */}
-      {detail && (
+      {/* Midpoint label (agent + quantities) only on the selected decision. */}
+      {detail && selected && (
         <Marker position={route.arc.mid} icon={EMPTY_ICON} interactive={false} opacity={0}>
           <Tooltip
             pane="tooltipPane"
@@ -357,12 +342,8 @@ function RouteArc({
             <button
               type="button"
               onClick={onClick}
-              className="flex cursor-pointer items-center gap-1.5 rounded-full border bg-white/95 py-0.5 pr-0.5 pl-2 shadow-md transition-transform hover:scale-105"
-              style={{
-                borderColor: color,
-                boxShadow: selected ? `0 0 0 3px ${color}55` : undefined,
-                textDecoration: rejected ? 'line-through' : undefined,
-              }}
+              className="flex cursor-pointer items-center gap-1.5 rounded-full border bg-white/95 py-0.5 pr-0.5 pl-2"
+              style={{ borderColor: color }}
               title="Ouvrir la décision"
             >
               <span className="num text-sm font-bold" style={{ color }}>
@@ -388,9 +369,16 @@ function RouteHover({ route }: { route: MapRoute }) {
         {e.kind === 'transfer' ? 'Transfert' : 'Commande fournisseur'} ·{' '}
         {ACTION_STATUS_LABELS[e.status]}
       </span>
-      <span className="font-semibold">{story?.headline ?? e.reason}</span>
+      <span className="max-w-[340px] text-sm font-semibold whitespace-normal">
+        {edgeSentence(e)}
+      </span>
+      {story?.headline && (
+        <span className="max-w-[340px] text-xs whitespace-normal text-slate-600">
+          {story.headline}
+        </span>
+      )}
       <span className="text-xs text-slate-600">
-        {from} → {storeLabel(e.target)} · {e.item_id}
+        {from} → {storeLabel(e.target)} · {itemName(e.item_id)} ({e.item_id})
       </span>
       <span className="text-xs text-slate-600">
         {formatQty(e.qty_median)} à la médiane · {formatQty(e.qty_q90)} au q90 · prévision{' '}
@@ -401,78 +389,9 @@ function RouteHover({ route }: { route: MapRoute }) {
   );
 }
 
-/** One dot per pending route, gliding from source to target (imperative rAF loop, cheap). */
-function FlowDots({ routes }: { routes: MapRoute[] }) {
-  const map = useMap();
-  const pending = useMemo(() => routes.filter((r) => r.edge.status === 'pending'), [routes]);
-  useEffect(() => {
-    if (pending.length === 0) return;
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const dots = pending.map((r) =>
-      L.circleMarker(r.arc.points[0], {
-        pane: 'carte-routes',
-        radius: 4.5,
-        color: '#fff',
-        weight: 2,
-        fillColor: ROUTE_COLORS.pending,
-        fillOpacity: 1,
-        interactive: false,
-      }).addTo(map),
-    );
-    if (reduce) {
-      dots.forEach((d, i) => d.setLatLng(pointAlong(pending[i].arc.points, 0.85)));
-      return () => dots.forEach((d) => d.remove());
-    }
-    let raf = 0;
-    const period = 2600;
-    const tick = (now: number) => {
-      dots.forEach((d, i) => {
-        const t = ((now + i * 370) % period) / period;
-        d.setLatLng(pointAlong(pending[i].arc.points, t));
-      });
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => {
-      cancelAnimationFrame(raf);
-      dots.forEach((d) => d.remove());
-    };
-  }, [map, pending]);
-  return null;
-}
-
 // ---------------------------------------------------------------------------
 // Stores & distribution centres
 // ---------------------------------------------------------------------------
-
-function pulseIcon(radius: number) {
-  const size = Math.round((radius + 16) * 2);
-  return L.divIcon({
-    className: 'carte-pulse',
-    iconSize: [size, size],
-    iconAnchor: [size / 2, size / 2],
-    html: '<span></span><span></span>',
-  });
-}
-
-function AlertPulses({
-  storeNodes,
-  alertStores,
-}: Pick<RouteMapProps, 'storeNodes' | 'alertStores'>) {
-  return (
-    <>
-      {STORES.filter((id) => alertStores.has(id)).map((id) => (
-        <Marker
-          key={id}
-          position={[STORE_GEO[id].lat, STORE_GEO[id].lng]}
-          icon={pulseIcon(storeRadius(storeNodes.get(id)))}
-          interactive={false}
-          keyboard={false}
-        />
-      ))}
-    </>
-  );
-}
 
 function Stores({
   storeNodes,
@@ -482,8 +401,13 @@ function Stores({
 }: RouteMapProps & { detail: boolean }) {
   return (
     <>
-      {STORES.map((id) => {
+      {STORES.map((id, i) => {
         const g = STORE_GEO[id];
+        // De-collide labels: a store close to an earlier one puts its label on the left.
+        const crowded = STORES.slice(0, i).some((o) => {
+          const og = STORE_GEO[o];
+          return Math.abs(og.lat - g.lat) < 0.6 && Math.abs(og.lng - g.lng) < 1.2;
+        });
         const node = storeNodes.get(id);
         const r = storeRadius(node);
         const status = node?.status ?? 'ok';
@@ -499,6 +423,7 @@ function Stores({
             pending={pendingStores.has(id)}
             href={storeHref(id)}
             detail={detail}
+            labelLeft={crowded}
           />
         );
       })}
@@ -515,8 +440,10 @@ function StoreMarker({
   pending,
   href,
   detail,
+  labelLeft = false,
 }: {
   detail: boolean;
+  labelLeft?: boolean;
   id: string;
   pos: [number, number];
   radius: number;
@@ -534,7 +461,7 @@ function StoreMarker({
           interactive={false}
           pathOptions={{
             color: ROUTE_COLORS.pending,
-            weight: 3,
+            weight: 1.5,
             fill: false,
             opacity: 0.9,
           }}
@@ -545,7 +472,7 @@ function StoreMarker({
         radius={radius}
         pathOptions={{
           color: '#fff',
-          weight: 2.5,
+          weight: 1.5,
           fillColor: fill,
           fillOpacity: 0.92,
         }}
@@ -554,11 +481,17 @@ function StoreMarker({
           pane="tooltipPane"
           key={detail ? 'label' : 'hover'}
           permanent={detail}
-          direction="right"
-          offset={[radius + 4, 0]}
+          direction={labelLeft ? 'left' : 'right'}
+          offset={[labelLeft ? -(radius + 4) : radius + 4, 0]}
           className="carte-store-label"
         >
-          <StoreName id={id} variant="short" className="font-semibold" />
+          {detail ? (
+            <StoreName id={id} variant="short" className="font-semibold" />
+          ) : node ? (
+            <span className="font-semibold">{nodeSentence(node)}</span>
+          ) : (
+            <StoreName id={id} variant="short" className="font-semibold" />
+          )}
         </Tooltip>
         <Popup pane="popupPane" minWidth={240}>
           <StorePopup id={id} node={node} pending={pending} href={href} />

@@ -5,6 +5,7 @@ import { agentLabel, formatDuration } from '@/components/agents/format';
 import { agentHex } from '@/components/decision-inspector';
 import { formatQty } from '@/components/shared/qty-range';
 import { IS_MOCK } from '@/lib/api';
+import { itemName } from '@/lib/item-names';
 import { SUPPLIER_NODE_ID, STATE_LABELS, STATES, stateOfStore, storeLabel } from '@/lib/constants';
 import type {
   Action,
@@ -90,8 +91,10 @@ export function buildDecisions(run: Run | undefined): DecisionRec[] {
   indexed.sort((x, y) => {
     const tx = Date.parse(x.a.created_at) || 0;
     const ty = Date.parse(y.a.created_at) || 0;
-    const sx = (x.a.stage ?? (x.a.kind === 'transfer' ? 'state' : 'supervisor')) === 'state' ? 0 : 1;
-    const sy = (y.a.stage ?? (y.a.kind === 'transfer' ? 'state' : 'supervisor')) === 'state' ? 0 : 1;
+    const sx =
+      (x.a.stage ?? (x.a.kind === 'transfer' ? 'state' : 'supervisor')) === 'state' ? 0 : 1;
+    const sy =
+      (y.a.stage ?? (y.a.kind === 'transfer' ? 'state' : 'supervisor')) === 'state' ? 0 : 1;
     return sx - sy || tx - ty || x.i - y.i;
   });
   return indexed.map(({ a }, order) => {
@@ -134,18 +137,25 @@ export function replacementPairs(decisions: DecisionRec[]): { transfer: string; 
   for (const t of decisions) {
     if (t.kind !== 'transfer' || t.status !== 'rejected') continue;
     for (const o of decisions) {
-      if (o.kind === 'order' && o.item === t.item && o.to === t.to) out.push({ transfer: t.id, order: o.id });
+      if (o.kind === 'order' && o.item === t.item && o.to === t.to)
+        out.push({ transfer: t.id, order: o.id });
     }
   }
   return out;
 }
 
 /** Superseded proposal -> revised proposal the agent wrote after a human instruction. */
-export function revisionPairs(decisions: DecisionRec[]): { from: string; to: string; instruction: string | null }[] {
+export function revisionPairs(
+  decisions: DecisionRec[],
+): { from: string; to: string; instruction: string | null }[] {
   const ids = new Set(decisions.map((d) => d.id));
   return decisions
     .filter((d) => d.action.supersedes && ids.has(d.action.supersedes))
-    .map((d) => ({ from: d.action.supersedes as string, to: d.id, instruction: d.action.instruction ?? null }));
+    .map((d) => ({
+      from: d.action.supersedes as string,
+      to: d.id,
+      instruction: d.action.instruction ?? null,
+    }));
 }
 
 // ---------------------------------------------------------------------------
@@ -187,13 +197,17 @@ export function matchesFilters(d: DecisionRec, status: ActionStatus, f: Filters)
   if (f.kind !== 'all' && d.kind !== f.kind) return false;
   if (f.status !== 'all') {
     // « Approuvée » includes what was then executed in the sandbox.
-    const ok = f.status === 'approved' ? status === 'approved' || status === 'executed_sandbox' : status === f.status;
+    const ok =
+      f.status === 'approved'
+        ? status === 'approved' || status === 'executed_sandbox'
+        : status === f.status;
     if (!ok) return false;
   }
   if (f.state !== 'all' && d.state !== f.state) return false;
   if (f.pendingOnly && status !== 'pending') return false;
   const q = f.search.trim().toLowerCase();
-  if (q && !d.item.toLowerCase().includes(q)) return false;
+  if (q && !d.item.toLowerCase().includes(q) && !itemName(d.item).toLowerCase().includes(q))
+    return false;
   return true;
 }
 
@@ -224,7 +238,11 @@ export interface AgentStats {
   summary?: string;
 }
 
-export function statsFor(agent: string, timeline: TimelineStep[], calls: AgentCall[] | undefined): AgentStats | null {
+export function statsFor(
+  agent: string,
+  timeline: TimelineStep[],
+  calls: AgentCall[] | undefined,
+): AgentStats | null {
   const fromCalls = (calls ?? []).filter((c) => c.agent === agent);
   const steps = timeline.filter((s) => s.agent === agent);
   const src = fromCalls.length ? fromCalls : steps;
@@ -235,12 +253,16 @@ export function statsFor(agent: string, timeline: TimelineStep[], calls: AgentCa
     tokens_out: src.reduce((a, s) => a + (s.tokens_out ?? 0), 0),
     cost_usd: src.reduce((a, s) => a + (s.cost_usd ?? 0), 0),
     model: fromCalls.find((c) => c.model)?.model,
-    running: fromCalls.some((c) => c.status === 'running') || steps.some((s) => s.status === 'running'),
+    running:
+      fromCalls.some((c) => c.status === 'running') || steps.some((s) => s.status === 'running'),
     summary: src[src.length - 1]?.summary,
   };
 }
 
-export function chainStats(timeline: TimelineStep[], calls: AgentCall[] | undefined): AgentStats | null {
+export function chainStats(
+  timeline: TimelineStep[],
+  calls: AgentCall[] | undefined,
+): AgentStats | null {
   const agents = ['forecast_chain', 'forecast_pipeline', 'timestral'];
   const parts = agents.map((a) => statsFor(a, timeline, calls)).filter((x): x is AgentStats => !!x);
   if (!parts.length) return null;
@@ -254,7 +276,10 @@ export function chainStats(timeline: TimelineStep[], calls: AgentCall[] | undefi
 }
 
 /** Human checkpoints in the backend timeline (agent: 'human'), first = state, second = supervisor. */
-export function humanSteps(timeline: TimelineStep[]): { state?: TimelineStep; supervisor?: TimelineStep } {
+export function humanSteps(timeline: TimelineStep[]): {
+  state?: TimelineStep;
+  supervisor?: TimelineStep;
+} {
   const hs = timeline.filter((s) => s.agent === 'human');
   const sup = hs.find((s) => /superv|commande|order|national/i.test(s.step));
   const st = hs.find((s) => s !== sup);
@@ -263,13 +288,19 @@ export function humanSteps(timeline: TimelineStep[]): { state?: TimelineStep; su
 
 export function stateAgentOrder(run: Run, decisions: DecisionRec[]): StateId[] {
   const seen: StateId[] = [];
-  const steps = [...run.timeline].sort((a, b) => (Date.parse(a.started_at) || 0) - (Date.parse(b.started_at) || 0));
+  const steps = [...run.timeline].sort(
+    (a, b) => (Date.parse(a.started_at) || 0) - (Date.parse(b.started_at) || 0),
+  );
   for (const s of steps) {
     const m = /^state_agent_(CA|TX|WI)$/.exec(s.agent);
     if (m && !seen.includes(m[1] as StateId)) seen.push(m[1] as StateId);
   }
   for (const st of STATES) {
-    if (!seen.includes(st) && (run.states[st] || decisions.some((d) => d.stage === 'state' && d.state === st))) seen.push(st);
+    if (
+      !seen.includes(st) &&
+      (run.states[st] || decisions.some((d) => d.stage === 'state' && d.state === st))
+    )
+      seen.push(st);
   }
   return seen;
 }
@@ -371,7 +402,7 @@ export const CHAIN_IDS = {
 } as const;
 
 function decidedText(who: string, d: DecisionRec): string {
-  const what = `${d.kind === 'transfer' ? 'transfert' : 'commande'} ${d.item} ${routeLabel(d)}`;
+  const what = `${d.kind === 'transfer' ? 'transfert' : 'commande'} ${itemName(d.item)} ${routeLabel(d)}`;
   if (d.humanDecision === 'reject' || d.status === 'rejected') return `${who} refuse le ${what}`;
   if (d.humanDecision === 'edit' && d.signed != null)
     return `${who} modifie et signe ${formatQty(d.signed)} u. : ${what} (agent : ${qtyLabel(d)})`;
@@ -400,13 +431,13 @@ export function buildReplay(
   const proposal = (d: DecisionRec, verb = 'propose'): ReplayEvent => ({
     id: `ev_prop_${d.id}`,
     actor: d.agent,
-    text: `${agentLabel(d.agent)} ${verb} : ${kindWord(d)} ${d.item} ${routeLabel(d)} (${qtyLabel(d)})`,
+    text: `${agentLabel(d.agent)} ${verb} : ${kindWord(d)} ${itemName(d.item)} ${routeLabel(d)} (${qtyLabel(d)})`,
     reveal: [CHAIN_IDS.decision(d.id)],
     set: { actionId: d.id, status: 'pending' },
   });
   const byDecided = (a: DecisionRec, b: DecisionRec) =>
-    (Date.parse(a.action.decided_at ?? '') || Infinity) - (Date.parse(b.action.decided_at ?? '') || Infinity) ||
-    a.order - b.order;
+    (Date.parse(a.action.decided_at ?? '') || Infinity) -
+      (Date.parse(b.action.decided_at ?? '') || Infinity) || a.order - b.order;
   /** Human decision on d, then (if steered) the agent's revision and its own decision. */
   const decide = (who: string, d: DecisionRec, depth = 0) => {
     if (d.status === 'pending' || depth > 8) return;
@@ -415,7 +446,7 @@ export function buildReplay(
       ev.push({
         id: `ev_rev_${d.id}`,
         actor: 'human',
-        text: `${who} demande une révision du ${kindWord(d)} ${d.item}${
+        text: `${who} demande une révision du ${kindWord(d)} ${itemName(d.item)}${
           child?.action.instruction ? ` : « ${child.action.instruction} »` : ''
         }`,
         reveal: [],
@@ -496,7 +527,7 @@ export function buildReplay(
       ev.push({
         id: `ev_exec_${d.id}`,
         actor: 'sandbox',
-        text: `Exécutée dans le bac à sable : ${d.kind === 'transfer' ? 'transfert' : 'commande'} ${d.item} ${routeLabel(d)}`,
+        text: `Exécutée dans le bac à sable : ${d.kind === 'transfer' ? 'transfert' : 'commande'} ${itemName(d.item)} ${routeLabel(d)}`,
         reveal: [],
         set: { actionId: d.id, status: 'executed_sandbox' },
       });
@@ -507,7 +538,13 @@ export function buildReplay(
 
 export function frameAt(events: ReplayEvent[], step: number | null): ReplayFrame {
   if (step === null || step >= events.length) {
-    return { revealed: null, statuses: new Map(), focusActionId: null, focusNodeId: null, caption: null };
+    return {
+      revealed: null,
+      statuses: new Map(),
+      focusActionId: null,
+      focusNodeId: null,
+      caption: null,
+    };
   }
   const revealed = new Set<string>();
   const statuses = new Map<string, ActionStatus>();

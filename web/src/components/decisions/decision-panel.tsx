@@ -4,7 +4,15 @@
 // Public API (imported by other views, keep stable):
 //   DecisionPanel({ actionId, open, onOpenChange }), DecisionCard, ActionList.
 
-import { CheckIcon, FactoryIcon, InfoIcon, Loader2Icon, PencilIcon, TruckIcon, XIcon } from 'lucide-react';
+import {
+  CheckIcon,
+  FactoryIcon,
+  InfoIcon,
+  Loader2Icon,
+  PencilIcon,
+  TruckIcon,
+  XIcon,
+} from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
 import { useRunContext } from '@/components/providers/run-context';
@@ -23,7 +31,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
-import { AGENT_LABELS, deptLabel, deptOfItem } from '@/lib/constants';
+import { AGENT_LABELS, deptOfItem } from '@/lib/constants';
 import type { Action, Run } from '@/lib/types';
 
 import {
@@ -35,8 +43,15 @@ import {
   decisionBlocker,
 } from './decision-utils';
 import { useDecide } from './use-decide';
+import { DeptName, ItemName } from '@/components/shared/item-name';
+import { withItemNames } from '@/lib/item-names';
 
-export { ActionList, DecisionCard, type ActionListProps, type DecisionCardProps } from './decision-card';
+export {
+  ActionList,
+  DecisionCard,
+  type ActionListProps,
+  type DecisionCardProps,
+} from './decision-card';
 
 const dateFmt = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
 
@@ -51,15 +66,25 @@ export function DecisionPanel(props: {
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full gap-0 overflow-y-auto data-[side=right]:sm:max-w-lg">
+      <SheetContent
+        side="right"
+        className="w-full gap-0 overflow-y-auto data-[side=right]:sm:max-w-lg"
+      >
         {action && run ? (
           // key: reset the edit form when another action is opened
-          <DecisionBody key={action.action_id} action={action} run={run} onDone={() => onOpenChange(false)} />
+          <DecisionBody
+            key={action.action_id}
+            action={action}
+            run={run}
+            onDone={() => onOpenChange(false)}
+          />
         ) : (
           <>
             <SheetHeader>
               <SheetTitle>Décision</SheetTitle>
-              <SheetDescription>Approuver, modifier ou refuser une proposition d’agent.</SheetDescription>
+              <SheetDescription>
+                Approuver, modifier ou refuser une proposition d’agent.
+              </SheetDescription>
             </SheetHeader>
             <div className="p-4">
               {isLoading ? (
@@ -93,7 +118,8 @@ function DecisionBody({ action, run, onDone }: { action: Action; run: Run; onDon
   const busy = pendingActionId === action.action_id;
   const disabled = !!blocker || busy;
   const qty = Number(qtyText);
-  const qtyValid = qtyText.trim() !== '' && Number.isFinite(qty) && Number.isInteger(qty) && qty > 0;
+  const qtyValid =
+    qtyText.trim() !== '' && Number.isFinite(qty) && Number.isInteger(qty) && qty > 0;
   const Icon = action.kind === 'order' ? FactoryIcon : TruckIcon;
   const dept = deptOfItem(p.item_id);
 
@@ -108,7 +134,9 @@ function DecisionBody({ action, run, onDone }: { action: Action; run: Run; onDon
       <SheetHeader className="gap-2 pr-12">
         <div className="flex flex-wrap items-center gap-2">
           <Icon className="size-5 text-muted-foreground" />
-          <span className="text-sm font-medium text-muted-foreground">{ACTION_KIND_LABELS[action.kind]}</span>
+          <span className="text-sm font-medium text-muted-foreground">
+            {ACTION_KIND_LABELS[action.kind]}
+          </span>
           <StateBadge state={actionState(action)} full />
           <ActionStatusBadge status={action.status} />
         </div>
@@ -118,7 +146,7 @@ function DecisionBody({ action, run, onDone }: { action: Action; run: Run; onDon
           <span>{to}</span>
         </SheetTitle>
         <SheetDescription className="num">
-          {p.item_id} · rayon {deptLabel(dept)}
+          <ItemName id={p.item_id} /> · rayon <DeptName id={dept} />
         </SheetDescription>
       </SheetHeader>
 
@@ -127,7 +155,13 @@ function DecisionBody({ action, run, onDone }: { action: Action; run: Run; onDon
           <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
             Quantité proposée
           </span>
-          <QtyRange size="lg" median={p.qty_median} q90={p.qty_q90} edited={decidedQty(action)} unit="unités" />
+          <QtyRange
+            size="lg"
+            median={p.qty_median}
+            q90={p.qty_q90}
+            edited={decidedQty(action)}
+            unit="unités"
+          />
           <span className="text-xs text-muted-foreground">
             La médiane couvre la demande prévue une fois sur deux ; le q90 couvre 9 cas sur 10.
           </span>
@@ -144,7 +178,7 @@ function DecisionBody({ action, run, onDone }: { action: Action; run: Run; onDon
         <section className="flex flex-col gap-2">
           <span className="text-sm font-medium">Raison de l’agent</span>
           <blockquote className="border-l-2 border-primary/50 pl-3 text-sm leading-relaxed">
-            {p.reason}
+            {withItemNames(p.reason)}
           </blockquote>
         </section>
 
@@ -209,9 +243,12 @@ function DecisionBody({ action, run, onDone }: { action: Action; run: Run; onDon
                 Annuler
               </Button>
             </div>
-            {!qtyValid && <p className="text-sm text-destructive">Entrez un nombre entier supérieur à 0.</p>}
+            {!qtyValid && (
+              <p className="text-sm text-destructive">Entrez un nombre entier supérieur à 0.</p>
+            )}
             <p className="text-xs text-muted-foreground">
-              Proposition de l’agent : {formatQty(p.qty_median)} (médiane) · {formatQty(p.qty_q90)} (q90).
+              Proposition de l’agent : {formatQty(p.qty_median)} (médiane) · {formatQty(p.qty_q90)}{' '}
+              (q90).
             </p>
           </form>
         ) : (

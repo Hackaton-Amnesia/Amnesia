@@ -92,8 +92,8 @@ export function buildRoutes(edges: FlowEdge[], actions: Action[] | undefined): M
 
 /** Stroke width (px) for a quantity, sqrt-scaled against the largest quantity on the map. */
 export function qtyWeight(qty: number, maxQty: number): number {
-  if (maxQty <= 0) return 3;
-  return 2.5 + 8 * Math.sqrt(Math.max(qty, 0) / maxQty);
+  if (maxQty <= 0) return 1.5;
+  return 1 + 4 * Math.sqrt(Math.max(qty, 0) / maxQty);
 }
 
 /** SVG dash pattern: rejected = dotted, superseded = short dashes (grey), unreliable/watch = dashed, else solid (pending flows). */

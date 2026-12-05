@@ -6,6 +6,7 @@
 
 import {
   ActivityIcon,
+  ChevronDownIcon,
   BellRingIcon,
   BotIcon,
   CircleCheckIcon,
@@ -28,7 +29,9 @@ import type { ReactNode } from 'react';
 
 import { formatDuration, formatTokens } from '@/components/agents/format';
 import { FanChart } from '@/components/charts/fan-chart';
+import { CompactDecisionRow } from '@/components/decisions/decision-card';
 import { ACTION_KIND_LABELS } from '@/components/decisions/decision-utils';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { ActionStatusBadge, ReliabilityBadge, StateBadge } from '@/components/shared/badges';
 import { EmptyState, ErrorState, LoadingState } from '@/components/shared/states';
 import { Button } from '@/components/ui/button';
@@ -46,6 +49,7 @@ import { SteerBox, SupersededNote } from '@/components/steering';
 import { rawKind, targetStore } from './story';
 import type { Alternative, DecisionStory, PolicyCheck, StoryStep, StoryStepKind } from './types';
 import { useDecisionStoryState } from './use-decision-story';
+import { withItemNames } from '@/lib/item-names';
 
 const AGENTS_STUB_NOTE =
   'Raisonnement de démonstration : les agents réels ne sont pas encore branchés';
@@ -114,7 +118,7 @@ function InspectorContent({ actionId, variant }: { actionId: string; variant: 's
           story.headline,
           'Pourquoi l’agent propose cette action, les règles vérifiées et la décision humaine.',
         )}
-        <InspectorBody story={story} run={run} />
+        <InspectorBody story={story} run={run} variant={variant} />
       </>
     );
   }
@@ -142,7 +146,15 @@ function InspectorContent({ actionId, variant }: { actionId: string; variant: 's
 // Body
 // ---------------------------------------------------------------------------
 
-function InspectorBody({ story, run }: { story: DecisionStory; run: Run }) {
+function InspectorBody({
+  story,
+  run,
+  variant = 'sheet',
+}: {
+  story: DecisionStory;
+  run: Run;
+  variant?: 'sheet' | 'panel';
+}) {
   const { action } = story;
   const p = action.payload;
   const state = stateOfStore(targetStore(action));
@@ -154,30 +166,59 @@ function InspectorBody({ story, run }: { story: DecisionStory; run: Run }) {
 
   return (
     <div className="flex flex-col gap-6 p-6 text-base leading-relaxed">
-      {/* 1. Headline */}
-      <header className="flex flex-col gap-3 pr-10">
-        <div className="flex flex-wrap items-center gap-2">
-          <AgentBadge agent={story.agent} size="md" />
-          <span className="inline-flex items-center gap-1.5 text-base font-medium text-muted-foreground">
-            <KindIcon className="size-5" />
-            {kindLabel}
-          </span>
-          {STATES.includes(state) && <StateBadge state={state} full />}
-        </div>
-        <h2 className="num text-2xl leading-tight font-semibold text-balance md:text-3xl">
-          {story.headline}
-        </h2>
-        <div className="flex flex-wrap items-center gap-2">
-          <ReliabilityBadge reliability={p.reliability} className="h-7 px-3 text-sm" />
-          <ActionStatusBadge status={action.status} className="h-7 px-3 text-sm" />
-          {IS_MOCK && (
-            <span className="rounded-full border border-dashed px-2.5 py-0.5 text-sm text-muted-foreground">
-              Données factices
+      {/* 1. Headline (panel: one short line, details in a collapsible) */}
+      {variant === 'panel' ? (
+        <Collapsible asChild>
+          <header className="flex flex-col gap-2 pr-10">
+            <div className="flex items-center gap-1">
+              <CompactDecisionRow action={action} className="text-base" />
+              <CollapsibleTrigger
+                className="group shrink-0 cursor-pointer rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                aria-label="Voir le détail"
+              >
+                <ChevronDownIcon className="size-4 transition-transform group-data-[state=open]:rotate-180" />
+              </CollapsibleTrigger>
+            </div>
+            <CollapsibleContent className="flex flex-col gap-3">
+              <p className="num text-sm leading-snug font-medium">{story.headline}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <AgentBadge agent={story.agent} />
+                <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+                  <KindIcon className="size-4" />
+                  {kindLabel}
+                </span>
+                {STATES.includes(state) && <StateBadge state={state} full />}
+                <ReliabilityBadge reliability={p.reliability} />
+              </div>
+            </CollapsibleContent>
+            {run.error && <StubNote tone="error">{run.error}</StubNote>}
+          </header>
+        </Collapsible>
+      ) : (
+        <header className="flex flex-col gap-3 pr-10">
+          <div className="flex flex-wrap items-center gap-2">
+            <AgentBadge agent={story.agent} size="md" />
+            <span className="inline-flex items-center gap-1.5 text-base font-medium text-muted-foreground">
+              <KindIcon className="size-5" />
+              {kindLabel}
             </span>
-          )}
-        </div>
-        {run.error && <StubNote tone="error">{run.error}</StubNote>}
-      </header>
+            {STATES.includes(state) && <StateBadge state={state} full />}
+          </div>
+          <h2 className="num text-2xl leading-tight font-semibold text-balance md:text-3xl">
+            {story.headline}
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <ReliabilityBadge reliability={p.reliability} className="h-7 px-3 text-sm" />
+            <ActionStatusBadge status={action.status} className="h-7 px-3 text-sm" />
+            {IS_MOCK && (
+              <span className="rounded-full border border-dashed px-2.5 py-0.5 text-sm text-muted-foreground">
+                Données factices
+              </span>
+            )}
+          </div>
+          {run.error && <StubNote tone="error">{run.error}</StubNote>}
+        </header>
+      )}
 
       {/* 2. Pourquoi */}
       <Section title="Pourquoi" subtitle="La chaîne de preuves, du signal à la proposition">
@@ -496,7 +537,7 @@ function AlternativesList({
           <XIcon className="mt-1 size-5 shrink-0 text-muted-foreground" />
           <div className="min-w-0">
             <span className="num font-medium">{alt.label}</span>
-            <span className="text-sm text-muted-foreground"> — {alt.reason}</span>
+            <span className="text-sm text-muted-foreground"> — {withItemNames(alt.reason)}</span>
           </div>
         </li>
       ))}

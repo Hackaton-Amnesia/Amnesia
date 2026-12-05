@@ -118,9 +118,22 @@ export function CircleNode({ id, data }: NodeProps<GNode>) {
   if (data.ghost) {
     return (
       <div className="pointer-events-none relative" style={{ width: d, height: d, opacity: 0.08 }}>
-        <div className="absolute inset-0 rounded-full border-4 border-dashed" style={{ borderColor: v.ring }} />
-        <Handle type="source" position={Position.Right} isConnectable={false} className="!top-1/2 !left-1/2 !opacity-0" />
-        <Handle type="target" position={Position.Left} isConnectable={false} className="!top-1/2 !left-1/2 !opacity-0" />
+        <div
+          className="absolute inset-0 rounded-full border-4 border-dashed"
+          style={{ borderColor: v.ring }}
+        />
+        <Handle
+          type="source"
+          position={Position.Right}
+          isConnectable={false}
+          className="!top-1/2 !left-1/2 !opacity-0"
+        />
+        <Handle
+          type="target"
+          position={Position.Left}
+          isConnectable={false}
+          className="!top-1/2 !left-1/2 !opacity-0"
+        />
       </div>
     );
   }
@@ -137,20 +150,14 @@ export function CircleNode({ id, data }: NodeProps<GNode>) {
           className="relative transition-opacity duration-300"
           style={{ width: d, height: d, opacity: dim ? 0.15 : 1 }}
         >
-          {(v.pulse || focused) && (
-            <span
-              className="network-pulse pointer-events-none absolute inset-0 rounded-full"
-              style={{ backgroundColor: focused ? '#f59e0b' : v.ring }}
-            />
-          )}
           {(selected || focused) && (
             <span
-              className="pointer-events-none absolute -inset-2.5 rounded-full border-4"
+              className="pointer-events-none absolute -inset-1.5 rounded-full border-2"
               style={{ borderColor: focused ? '#f59e0b' : '#0f172a' }}
             />
           )}
           <div
-            className="absolute inset-0 flex flex-col items-center justify-center rounded-full shadow-md"
+            className="absolute inset-0 flex flex-col items-center justify-center rounded-full"
             style={{
               backgroundColor: v.fill,
               border: `${v.ringWidth}px ${v.dashedRing ? 'dashed' : 'solid'} ${v.ring}`,
@@ -160,12 +167,19 @@ export function CircleNode({ id, data }: NodeProps<GNode>) {
             {Icon && !v.text && <Icon className={big ? 'size-9' : 'size-6'} strokeWidth={2.2} />}
             {Icon && v.text && <Icon className="mb-0.5 size-4 opacity-80" />}
             {v.text && (
-              <span className={cn('num leading-none font-bold', v.r >= 44 ? 'text-2xl' : v.r >= 32 ? 'text-xl' : 'text-base')}>
+              <span
+                className={cn(
+                  'num leading-none font-bold',
+                  v.r >= 44 ? 'text-2xl' : v.r >= 32 ? 'text-xl' : 'text-base',
+                )}
+              >
                 {v.text}
               </span>
             )}
             {v.textSmall && (
-              <span className="num mt-0.5 text-[11px] leading-none font-medium opacity-80">{v.textSmall}</span>
+              <span className="num mt-0.5 text-[11px] leading-none font-medium opacity-80">
+                {v.textSmall}
+              </span>
             )}
           </div>
           {v.stage && <StageBadge stage={v.stage} />}
@@ -177,12 +191,27 @@ export function CircleNode({ id, data }: NodeProps<GNode>) {
                 : 'top-full left-1/2 mt-2 -translate-x-1/2 items-center text-center whitespace-nowrap',
             )}
           >
-            <span className={cn('leading-tight font-semibold text-foreground', right ? 'num text-base' : 'text-lg')}>
+            <span
+              className={cn(
+                'leading-tight font-semibold text-foreground',
+                right ? 'num text-base' : 'text-lg',
+              )}
+            >
               {v.caption}
             </span>
-            {v.captionSmall && <span className="num text-xs font-medium text-muted-foreground">{v.captionSmall}</span>}
+            {v.captionSmall && (
+              <span className="num text-xs font-medium text-muted-foreground">
+                {v.captionSmall}
+              </span>
+            )}
             {v.sub?.map((line, i) => (
-              <span key={i} className={cn('num text-sm leading-tight text-muted-foreground', right && 'text-[13px]')}>
+              <span
+                key={i}
+                className={cn(
+                  'num text-sm leading-tight text-muted-foreground',
+                  right && 'text-[13px]',
+                )}
+              >
                 {line}
               </span>
             ))}
@@ -257,27 +286,6 @@ export function CurveEdge({ id, source, target, data }: EdgeProps<GEdge>) {
         </marker>
       </defs>
       <g style={{ opacity, transition: 'opacity 300ms' }}>
-        {(selected || focused || hovered) && (
-          <path
-            d={g.path}
-            fill="none"
-            stroke={focused ? '#f59e0b' : data.color}
-            strokeOpacity={0.3}
-            strokeWidth={data.width + 16}
-            strokeLinecap="round"
-          />
-        )}
-        {data.band && (
-          <path
-            d={g.path}
-            fill="none"
-            stroke={data.color}
-            strokeOpacity={0.16}
-            strokeWidth={data.band}
-            strokeLinecap="round"
-            className="pointer-events-none"
-          />
-        )}
         <BaseEdge
           id={id}
           path={g.path}
@@ -285,61 +293,56 @@ export function CurveEdge({ id, source, target, data }: EdgeProps<GEdge>) {
           interactionWidth={Math.max(26, data.band ?? 0)}
           style={{
             stroke: data.color,
-            strokeWidth: selected ? data.width + 2 : data.width,
+            strokeWidth: (selected || hovered || focused ? data.width + 1 : data.width) * 0.55,
             strokeDasharray: data.dash,
             strokeLinecap: data.dash?.startsWith('1 ') ? 'round' : 'butt',
             cursor: isDecision ? 'pointer' : 'default',
           }}
         />
-        {data.flowing && !data.ghost && (
-          <path
-            d={g.path}
-            fill="none"
-            stroke="#ffffff"
-            strokeWidth={Math.max(1.6, data.width * 0.42)}
-            strokeDasharray="4 13"
-            strokeLinecap="round"
-            className="network-flow pointer-events-none"
-          />
-        )}
       </g>
-      {!data.ghost && (data.label || data.agent || (hovered && data.actionId)) && (
-        <EdgeLabelRenderer>
-          <div
-            className="nodrag nopan pointer-events-auto absolute flex flex-col items-center gap-0.5"
-            style={{
-              transform: `translate(-50%, -50%) translate(${g.mx}px, ${g.my}px)`,
-              zIndex: selected || hovered ? 20 : focused ? 15 : 5,
-              opacity: dim ? 0.1 : 1,
-              transition: 'opacity 300ms',
-            }}
-            onMouseEnter={() => ctx.setHoveredEdge(id)}
-            onMouseLeave={() => ctx.setHoveredEdge(null)}
-          >
-            {data.label && (
-              <button
-                type="button"
-                disabled={!data.actionId}
-                onClick={() => data.actionId && ctx.onDecision(data.actionId)}
-                className={cn(
-                  'num rounded-md border-2 bg-background px-2 py-0.5 text-base font-bold whitespace-nowrap shadow-sm transition-transform enabled:cursor-pointer enabled:hover:scale-110',
-                  data.strike && 'line-through opacity-70',
-                  selected && 'scale-110 ring-4 ring-primary/30',
-                )}
-                style={{ borderColor: data.color, color: data.special === 'replaced' ? data.color : undefined }}
-              >
-                {data.label}
-              </button>
-            )}
-            {data.agent && <AgentBadge agent={data.agent} size="sm" />}
-            {hovered && data.actionId && (
-              <div className="absolute bottom-full mb-2 w-72 rounded-md bg-primary p-2 text-sm text-primary-foreground shadow-lg">
-                <DecisionHeadline actionId={data.actionId} />
-              </div>
-            )}
-          </div>
-        </EdgeLabelRenderer>
-      )}
+      {!data.ghost &&
+        (selected || hovered || focused) &&
+        (data.label || data.agent || data.actionId) && (
+          <EdgeLabelRenderer>
+            <div
+              className="nodrag nopan pointer-events-auto absolute flex flex-col items-center gap-0.5"
+              style={{
+                transform: `translate(-50%, -50%) translate(${g.mx}px, ${g.my}px)`,
+                zIndex: selected || hovered ? 20 : focused ? 15 : 5,
+                opacity: dim ? 0.1 : 1,
+                transition: 'opacity 300ms',
+              }}
+              onMouseEnter={() => ctx.setHoveredEdge(id)}
+              onMouseLeave={() => ctx.setHoveredEdge(null)}
+            >
+              {data.label && (
+                <button
+                  type="button"
+                  disabled={!data.actionId}
+                  onClick={() => data.actionId && ctx.onDecision(data.actionId)}
+                  className={cn(
+                    'num rounded border bg-background px-1.5 py-0.5 text-sm font-medium whitespace-nowrap enabled:cursor-pointer',
+                    data.strike && 'line-through opacity-70',
+                    selected && 'ring-2 ring-primary/30',
+                  )}
+                  style={{
+                    borderColor: data.color,
+                    color: data.special === 'replaced' ? data.color : undefined,
+                  }}
+                >
+                  {data.label}
+                </button>
+              )}
+              {data.agent && (selected || hovered) && <AgentBadge agent={data.agent} size="sm" />}
+              {(hovered || selected) && (data.sentence || data.actionId) && (
+                <div className="absolute bottom-full mb-2 w-80 rounded-md border bg-popover p-2 text-sm text-popover-foreground shadow">
+                  {data.sentence ??
+                    (data.actionId ? <DecisionHeadline actionId={data.actionId} /> : null)}
+                </div>
+              )}
+            </div>
+          </EdgeLabelRenderer>
+        )}
     </>
   );
 }
