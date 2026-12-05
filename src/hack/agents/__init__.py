@@ -170,7 +170,8 @@ def run_supervisor(run_id: str) -> dict:
         med = -n["gap_median"] - sum(t["qty_median"] for t in moved)
         q90 = -n["gap_q90"] - sum(t["qty_q90"] for t in moved)
         if med > 0:
-            remaining[(n["store_id"], n["item_id"])] = (n, med, max(q90, med))
+            moved_q90 = sum(t["qty_q90"] for t in moved)
+            remaining[(n["store_id"], n["item_id"])] = (n, med, max(q90, med), moved_q90)
     reports = [
         r["output"]
         for r in tools.query_rows("agent_outputs", run_id=run_id, model="report")
@@ -185,7 +186,7 @@ def run_supervisor(run_id: str) -> dict:
                 {
                     "remaining_needs": [
                         {**n, "remaining_median": m, "remaining_q90": q}
-                        for n, m, q in remaining.values()
+                        for n, m, q, _ in remaining.values()
                     ],
                     "decided_transfers": transfers,
                     "state_reports": reports,
@@ -207,9 +208,11 @@ def run_supervisor(run_id: str) -> dict:
         key = (o["store_id"], o["item_id"])
         if key not in remaining or key in ordered:
             continue  # already covered by an approved transfer, or not backed by a signal
-        n, med, q90 = remaining[key]
+        n, med, q90, moved_q90 = remaining[key]
         reason = o.get("reason") if isinstance(o.get("reason"), str) else ""
-        report["orders"].append(tools.propose_order(run_id, n, med, q90, reason, agent))
+        report["orders"].append(
+            tools.propose_order(run_id, n, med, q90, reason, agent, transferred=moved_q90)
+        )
         ordered.add(key)
 
     report["summary"] = data["summary"]

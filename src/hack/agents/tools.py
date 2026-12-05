@@ -1,6 +1,7 @@
 """Agent tools (AGENTS.md §4). Every quantity is read from ClickHouse, never from the model."""
 
 import json
+from itertools import pairwise
 
 from hack import actions, db
 from hack.config import settings
@@ -8,6 +9,10 @@ from hack.tracing import observe
 
 TABLES = {"signals", "forecasts", "backtests", "actions", "agent_outputs"}
 SAFETY_STOCK_DAYS = 7  # days of median demand kept at the source store of a transfer
+
+# Niveau de service cible par catégorie (valeurs de l'issue #20) : choix métier, à confirmer.
+SERVICE_LEVELS = {"FOODS": 0.98, "HOUSEHOLD": 0.95, "HOBBIES": 0.90}
+CATEGORY_LABELS = {"FOODS": "l'alimentaire", "HOUSEHOLD": "la maison", "HOBBIES": "les loisirs"}
 
 
 def query_rows(table: str, **where) -> list[dict]:
@@ -57,6 +62,41 @@ def _num(x: float) -> int:
     return max(0, round(x))
 
 
+def quantile_at(levels: list[float], values: list[float], level: float) -> float:
+    """Quantile interpolé linéairement entre deux niveaux ; hors plage, le niveau extrême."""
+    pts = sorted(zip(levels, values, strict=True))
+    if level <= pts[0][0]:
+        return pts[0][1]
+    if level >= pts[-1][0]:
+        return pts[-1][1]
+    for (l0, v0), (l1, v1) in pairwise(pts):
+        if l0 <= level <= l1:
+            return v0 if l1 == l0 else v0 + (v1 - v0) * (level - l0) / (l1 - l0)
+    raise AssertionError("unreachable")
+
+
+def demand_at_level(rows: list[dict], level: float) -> float:
+    """Demande sur l'horizon au niveau `level` : somme des quantiles journaliers interpolés.
+
+    Sommer les quantiles journaliers n'est qu'une approximation du quantile de la demande
+    totale (elle le surestime : c'est prudent) ; `demand_q90` est déjà calculé ainsi.
+    """
+    return sum(quantile_at(r["quantile_levels"], r["quantiles"], level) for r in rows)
+
+
+def _service_level(run_id: str, need: dict, transferred: float) -> tuple[float, float] | None:
+    """(niveau cible, quantité brute) lus dans les quantiles Timestral ; None si indisponible."""
+    level = SERVICE_LEVELS.get(need.get("cat_id"))
+    horizon = need.get("horizon_days")
+    if level is None or not horizon or not need.get("forecast_id"):
+        return None
+    rows = query_rows("forecasts", run_id=run_id, forecast_id=str(need["forecast_id"]))
+    steps = {r["step"]: r for r in rows if r.get("purpose", "live") == "live"}
+    if sorted(steps) != list(range(1, horizon + 1)):
+        return None  # prévision live absente ou incomplète : pas de niveau de service
+    return level, demand_at_level(list(steps.values()), level) - need["on_hand"] - transferred
+
+
 @observe(name="tool.propose_transfer")
 def propose_transfer(run_id: str, need: dict, source: dict, reason: str, proposed_by: str) -> str:
     """Quantities: min(need, surplus) per quantile; prudent cap on unreliable signals."""
@@ -90,11 +130,29 @@ def propose_transfer(run_id: str, need: dict, source: dict, reason: str, propose
 
 @observe(name="tool.propose_order")
 def propose_order(
-    run_id: str, need: dict, qty_median: float, qty_q90: float, reason: str, proposed_by: str
+    run_id: str,
+    need: dict,
+    qty_median: float,
+    qty_q90: float,
+    reason: str,
+    proposed_by: str,
+    transferred: float = 0.0,
 ) -> str:
-    """qty_* are the need from `signals` minus approved transfers, computed by the caller."""
+    """qty_* are the need from `signals` minus approved transfers, computed by the caller.
+
+    `transferred` : unités déjà couvertes par des transferts approuvés, retirées de
+    `qty_service_level`. Niveau de service et quantité sont calculés ici, jamais par le LLM.
+    """
     if need["reliability"] == "unreliable":
         reason += " Prévision non fiable (unreliable) : quantité à vérifier."
+    sl = _service_level(run_id, need, transferred)
+    if sl:
+        level, qty_sl = sl[0], _num(max(sl[1], qty_median))
+        qty_txt = f"{qty_sl:,}".replace(",", " ")
+        reason += (
+            f" Commander {qty_txt} unités couvre {round(level * 100)} % des cas "
+            f"(niveau de service cible de {CATEGORY_LABELS[need['cat_id']]})."
+        )
     payload = {
         "kind": "order",
         "item_id": need["item_id"],
@@ -106,6 +164,8 @@ def propose_order(
         "reliability": need["reliability"],
         "proposed_by": proposed_by,
     }
+    if sl:
+        payload |= {"service_level": level, "qty_service_level": qty_sl}
     return actions.propose(run_id=run_id, kind="order", payload=payload, rationale=reason)
 
 
