@@ -1,0 +1,82 @@
+# Interface web : vérifications, puis déploiement sur Vercel.
+#   - push sur main  -> production
+#   - pull request   -> aperçu (preview), l'adresse est dans le résumé du job
+# Le dépôt est privé et dans une organisation : l'offre gratuite de Vercel ne peut pas s'y brancher
+# directement, donc c'est ce workflow qui construit et envoie le site avec la CLI Vercel.
+# Mode d'emploi et secrets attendus : docs/DEPLOIEMENT.md
+name: web
+
+on:
+  push:
+    branches: [main]
+    paths: ["web/**", ".github/workflows/web-deploy.yml"]
+  pull_request:
+    paths: ["web/**", ".github/workflows/web-deploy.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  VERCEL_TELEMETRY_DISABLED: "1"
+  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+  VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+  # production sur main (push ou lancement manuel), aperçu partout ailleurs
+  TARGET: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'production' || 'preview' }}
+
+jobs:
+  deploy:
+    name: vérifier et déployer
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Installer les dépendances
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Types
+        run: npm run typecheck
+
+      - name: Vérifier les secrets Vercel
+        run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "::error::Secrets VERCEL_TOKEN, VERCEL_ORG_ID ou VERCEL_PROJECT_ID absents du dépôt : voir docs/DEPLOIEMENT.md"
+            exit 1
+          fi
+
+      - name: Installer la CLI Vercel
+        run: npm install --global vercel@68
+
+      # Récupère les réglages du projet et ses variables d'environnement
+      # (NEXT_PUBLIC_API_URL, NEXT_PUBLIC_MOCK, LANGFUSE_*) : elles vivent dans Vercel, pas ici.
+      - name: Récupérer la configuration Vercel
+        run: vercel pull --yes --environment="$TARGET" --token="$VERCEL_TOKEN"
+
+      - name: Construire
+        run: vercel build ${{ env.TARGET == 'production' && '--prod' || '' }} --token="$VERCEL_TOKEN"
+
+      - name: Déployer
+        run: |
+          url=$(vercel deploy --prebuilt ${{ env.TARGET == 'production' && '--prod' || '' }} --token="$VERCEL_TOKEN")
+          echo "Déployé ($TARGET) : $url"
+          echo "### Interface déployée ($TARGET)" >> "$GITHUB_STEP_SUMMARY"
+          echo "$url" >> "$GITHUB_STEP_SUMMARY"
