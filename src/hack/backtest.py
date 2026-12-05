@@ -5,7 +5,6 @@ import pandas as pd
 
 from hack import db
 from hack.config import settings
-from hack.forecast import forecast_series
 from hack.tracing import langfuse, observe, trace_id
 
 
@@ -48,6 +47,9 @@ def run_backtest(
     df = db.load_series(series_id)
     hist, test = df.iloc[:-horizon], df.iloc[-horizon:]
     y_hist, y_test = hist["value"].to_numpy(), test["value"].to_numpy()
+
+    # Imported here: hack.forecast.run imports metrics from this module (circular at import time).
+    from hack.forecast.model import forecast_series
 
     fc = forecast_series(
         series_id, hist, horizon, run_id=run_id, model_name=model_name, purpose="backtest"
