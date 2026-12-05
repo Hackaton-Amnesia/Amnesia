@@ -35,16 +35,40 @@ def test_timestral_is_used_inside_hack_forecast_only():
     assert not offenders, f"Timestral utilisé hors de hack/forecast/ (non tracé) : {offenders}"
 
 
+# The only functions allowed to call the Timestral model, one per file. Each is a Langfuse
+# observation, so each model call has its own span.
+ENTRY = {"model.py": "forecast_series", "batch.py": "forecast_batch", "stock.py": "_predict_batch"}
+MODEL_CALL = r'getattr\(model, "forecast"|\)\.forecast\('
+
+
 def _observed(path: Path, fn: str) -> bool:
     lines = path.read_text().splitlines()
     i = next(i for i, line in enumerate(lines) if line.startswith(f"def {fn}("))
     return any(line.startswith("@observe(") for line in lines[max(0, i - 3) : i])
 
 
+def _enclosing_function(lines: list[str], at: int) -> str:
+    """Name of the top-level function that contains line `at` ("" at module level)."""
+    for line in reversed(lines[:at]):
+        if line.startswith("def "):
+            return line[4 : line.index("(")]
+    return ""
+
+
 def test_the_model_entry_points_are_langfuse_observations():
     assert _observed(LLM, "chat"), "hack.llm.chat n'est plus décoré @observe"
-    entry = {"model.py": "forecast_series", "batch.py": "forecast_batch"}
-    for name, fn in entry.items():
+    for name, fn in ENTRY.items():
         assert _observed(FORECAST / name, fn), (
             f"hack/forecast/{name} : {fn} n'est plus décoré @observe"
         )
+
+
+def test_timestral_is_called_inside_the_entry_points_only():
+    """Inside hack/forecast too, a model call outside an observed function leaves no span."""
+    offenders = []
+    for path in FORECAST.glob("*.py"):
+        lines = path.read_text().splitlines()
+        for i, line in enumerate(lines):
+            if re.search(MODEL_CALL, line) and _enclosing_function(lines, i) != ENTRY.get(path.name):
+                offenders.append(f"{path.name}:{i + 1}")
+    assert not offenders, f"appel Timestral hors d'une fonction @observe (pas de span) : {offenders}"

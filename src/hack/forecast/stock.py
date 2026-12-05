@@ -28,6 +28,7 @@ from hack.forecast.stores import (
     horizon_days_for,
     selected_stores,
 )
+from hack.tracing import langfuse, observe
 
 _ITEM = re.compile(r"^[A-Za-z0-9_]+$")
 _LEVELS = (0.1, 0.5, 0.9)
@@ -160,19 +161,58 @@ def _group(meta: dict, series: pd.Series) -> dict:
     }
 
 
+@observe(name="forecast.stock_batch", capture_input=False, capture_output=False)
+def _predict_batch(
+    model,
+    batch: list[dict],
+    horizon: int,
+    freq: str,
+    calendar,
+    *,
+    target: str = "",
+    model_name: str = "",
+    run_id: str = "",
+) -> tuple[np.ndarray, list[float]]:
+    """Un appel Timestral, un span Langfuse (AGENTS.md §4). Même appel que la demande.
+
+    La trace reçoit les identifiants des séries, pas les matrices de valeurs. `target` dit
+    ce qui est prévu : `on_hand` (le stock) ou `demand` (les ventes du même produit).
+    """
+    matrix = _matrix([np.asarray(group["value"], dtype=np.float64) for group in batch])
+    known = known_covariates(batch, horizon, freq, calendar)
+    predict = getattr(model, "forecast", model)
+    forecast = predict(matrix, prediction_length=horizon, known_covariates=known)
+    quantiles, levels = _quantiles(forecast, horizon)
+    langfuse.update_current_span(
+        input={
+            "target": target,
+            "series_ids": [group["series_id"] for group in batch],
+            "horizon": horizon,
+            "freq": freq,
+            "context_length": int(matrix.shape[1]),
+            "model": model_name,
+        },
+        output={"n_series": len(batch), "quantile_levels": list(_LEVELS)},
+        metadata={"run_id": run_id, "purpose": "stock"},
+    )
+    return quantiles, levels
+
+
 def _forecast_quantiles(
-    model, groups: list[dict], horizon: int, freq: str, calendar, batch_size: int
+    model,
+    groups: list[dict],
+    horizon: int,
+    freq: str,
+    calendar,
+    batch_size: int,
+    **trace,
 ) -> dict:
-    """Quantiles Timestral par `series_id`. Même appel que la chaîne de demande."""
+    """Quantiles Timestral par `series_id`. `trace` : target, model_name, run_id du span."""
     found: dict[str, dict[str, np.ndarray]] = {}
     if not groups or model is None:
         return found
     for batch in chunks(groups, batch_size):
-        matrix = _matrix([np.asarray(group["value"], dtype=np.float64) for group in batch])
-        known = known_covariates(list(batch), horizon, freq, calendar)
-        predict = getattr(model, "forecast", model)
-        forecast = predict(matrix, prediction_length=horizon, known_covariates=known)
-        quantiles, levels = _quantiles(forecast, horizon)
+        quantiles, levels = _predict_batch(model, list(batch), horizon, freq, calendar, **trace)
         i10, i50, i90 = (levels.index(level) for level in _LEVELS)
         for i, group in enumerate(batch):
             found[group["series_id"]] = {
@@ -316,8 +356,13 @@ def _rows_for(
         stock_groups.append(_group(meta, on_hand))
         demand_groups.append(_group(meta, demand))
         by_id[item["series_id"]] = (meta, on_hand)
-    stock_q = _forecast_quantiles(model, stock_groups, horizon, freq, calendar, batch_size)
-    demand_q = _forecast_quantiles(model, demand_groups, horizon, freq, calendar, batch_size)
+    traced = {"model_name": model_name, "run_id": run_id}
+    stock_q = _forecast_quantiles(
+        model, stock_groups, horizon, freq, calendar, batch_size, target="on_hand", **traced
+    )
+    demand_q = _forecast_quantiles(
+        model, demand_groups, horizon, freq, calendar, batch_size, target="demand", **traced
+    )
     rows: list[dict] = []
     for series_id, (meta, on_hand) in by_id.items():
         if series_id not in stock_q or series_id not in demand_q:

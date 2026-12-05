@@ -572,3 +572,57 @@ def test_store_queries_never_compare_the_text_alias_date_to_a_date():
     assert len(filtered) == 3
     risky = [sql for sql in filtered if " AS date" in sql]
     assert all("prefer_column_name_to_alias = 1" in sql for sql in risky)
+
+
+def test_stock_forecast_reports_each_model_call_to_the_trace(monkeypatch):
+    """AGENTS.md §4 : un span par appel Timestral, aussi pour le stock. Pas de matrice dedans."""
+    from hack.forecast import stock as stock_mod
+
+    reported: list[dict] = []
+    monkeypatch.setattr(
+        stock_mod.langfuse, "update_current_span", lambda **fields: reported.append(fields)
+    )
+    calls: list[int] = []
+
+    def forecast(context, prediction_length, known_covariates=None):
+        ctx = _as_batch(context)
+        calls.append(ctx.shape[0])
+        return _quantiles_for(ctx, prediction_length)
+
+    days = pd.date_range("2016-01-01", periods=30, freq="D", tz="UTC")
+    groups = [
+        {
+            "series_id": f"FOODS_1_00{i}_CA_1",
+            "state_id": "CA",
+            "store_id": "CA_1",
+            "cat_id": "FOODS",
+            "dept_id": "FOODS_1",
+            "item_id": f"FOODS_1_00{i}",
+            "ts": days.to_numpy(),
+            "value": np.full(len(days), float(i)),
+        }
+        for i in (1, 2, 3)
+    ]
+    found = stock_mod._forecast_quantiles(
+        forecast, groups, 28, "D", None, 2,
+        target="on_hand", model_name="mistralai/Timestral-123M", run_id="run-unit",
+    )  # fmt: skip
+
+    assert calls == [2, 1]  # 3 séries, lots de 2 : deux appels au modèle
+    assert set(found) == {g["series_id"] for g in groups}
+    assert found["FOODS_1_001_CA_1"]["median"].shape == (28,)
+    assert [r["input"]["series_ids"] for r in reported] == [
+        ["FOODS_1_001_CA_1", "FOODS_1_002_CA_1"],
+        ["FOODS_1_003_CA_1"],
+    ]
+    first = reported[0]
+    assert first["input"] == {
+        "target": "on_hand",
+        "series_ids": ["FOODS_1_001_CA_1", "FOODS_1_002_CA_1"],
+        "horizon": 28,
+        "freq": "D",
+        "context_length": 30,
+        "model": "mistralai/Timestral-123M",
+    }
+    assert first["output"]["n_series"] == 2
+    assert first["metadata"] == {"run_id": "run-unit", "purpose": "stock"}
