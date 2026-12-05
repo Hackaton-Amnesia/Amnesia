@@ -13,6 +13,7 @@ import { useCallback, useMemo, useState } from 'react';
 
 import { ActionList, DecisionPanel } from '@/components/decisions/decision-panel';
 import { FLOW_GRAPH_CAPTION, FlowGraphLegend, FlowGraphView } from '@/components/graph/flow-graph';
+import { ImpactCard } from '@/components/overview/impact-card';
 import { useRunContext } from '@/components/providers/run-context';
 import { AlertSummary } from '@/components/shared/alert-summary';
 import { EmptyState, ErrorState, LoadingState } from '@/components/shared/states';
@@ -147,6 +148,8 @@ export function LogistiqueView() {
       )}
 
       <CurrentRunKpiCards />
+
+      <ImpactCard run={run} />
 
       <Card className="min-w-0">
         <CardHeader>
