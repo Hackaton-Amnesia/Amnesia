@@ -133,11 +133,14 @@ sql/           un fichier par lot : schema.sql (existant), data.sql, pipeline.sq
 ```
 
 ### 5.2 Tables ClickHouse (base `hackathon`)
-Existantes : `raw_series`, `forecasts`, `agent_outputs`, `backtests`, `actions`. À ajouter :
+Existantes : `raw_series`, `forecasts`, `agent_outputs`, `backtests`, `actions`.
+
+**Déjà chargées dans la base** (constaté le 5 décembre à 13h) : `m5_sales` (59 M de lignes : `id`, `item_id`, `dept_id`, `cat_id`, `store_id`, `state_id`, `date`, `sales`), `m5_prices`, `m5_calendar`, `splits` (test à partir du 30 avril 2015) et les vues `m5_sales_train` / `m5_sales_test`. La hiérarchie des séries se lit donc dans `m5_sales`.
+
+À ajouter :
 
 | Table | Lot | Colonnes |
 |---|---|---|
-| `series_meta` | data | `series_id` (ex. `FOODS_3_090_CA_3`), `item_id`, `dept_id`, `cat_id`, `store_id`, `state_id`, `level` (`item` \| `dept`) |
 | `inventory` | data | `store_id`, `item_id`, `as_of` Date, `on_hand` Float64, `source` (`synthetic`) |
 | `signals` | forecast | `run_id`, `state_id`, `store_id`, `cat_id`, `item_id`, `series_id`, `horizon_days`, `demand_median`, `demand_q90`, `on_hand`, `gap_median`, `gap_q90`, `kind` (`need` \| `surplus` \| `ok`), `days_to_stockout` Nullable, `reliability`, `forecast_id` |
 | `runs` | api | `run_id`, `as_of` Date, `status`, `created_at`, `updated_at`, `trace_id`, `cost_usd` |
@@ -167,12 +170,12 @@ Dans `raw_series`, la colonne `source` vaut `m5` ; les séries agrégées par ra
 `StateReport` : `{state, summary, alerts: [{store_id, item_id, days_to_stockout, reliability}], transfers: [action_id], unmet_needs: [{store_id, item_id, qty_median, qty_q90}]}`.
 `SupervisorReport` : `{summary, orders: [action_id], notes}`.
 
-### 5.4 API HTTP (FastAPI, port 8000)
+### 5.4 API HTTP (FastAPI, port 8000) — mode d'emploi : `docs/API.md`
 | Méthode | Route | Réponse |
 |---|---|---|
 | POST | `/runs` `{as_of, states?}` | `{run_id}` ; l'exécution tourne en tâche de fond |
 | GET | `/runs/{run_id}` | `status`, `as_of`, `alerts[]`, `states{CA,TX,WI: StateReport}`, `supervisor`, `actions[]`, `timeline[]`, `backtest{mase, wql, coverage_80, n_series}`, `cost_usd`, `langfuse_trace_url` |
-| GET | `/runs/{run_id}/forecast?series_id=&horizon=` | `{ts[], history[], median[], q10[], q90[], backtest: {ts[], actual[], predicted[]}}` |
+| GET | `/runs/{run_id}/forecast?series_id=&horizon=` | `{history: {ts[], value[]}, forecast: {ts[], median[], q10[], q90[]}, backtest: {ts[], actual[], median[], q10[], q90[]}}` ; `horizon` = 28 ou 91 |
 | POST | `/actions/{action_id}/decision` `{decision: approve\|edit\|reject, qty?, by}` | l'action mise à jour ; quand toutes les actions d'une étape sont décidées, l'exécution repart |
 | GET | `/runs/latest` | la dernière exécution terminée (plan B de la démo) |
 
@@ -194,7 +197,7 @@ Dans `raw_series`, la colonne `source` vaut `m5` ; les séries agrégées par ra
 | Modèles | `mistral-large-4` (vérifié disponible avec la clé de l'équipe), `mistral-small-latest` pour développer |
 | Timestral | `Timestral-123M` par défaut (490 Mo, CPU). **Télécharger les poids maintenant** : `make weights` |
 | Langfuse | **cloud**, projet « Amnesia » (le rendu demande son lien). `LANGFUSE_HOST=https://cloud.langfuse.com` ; pas besoin de `make up` |
-| ClickHouse | **cloud**, un seul service pour toute l'équipe (service « Amnesia »). Il manque le mot de passe de l'utilisateur `default` |
+| ClickHouse | **cloud**, un seul service pour toute l'équipe (service « Amnesia »). **`CH_PORT=443`** : le port 8443 est bloqué par le wifi de l'événement |
 
 **Secrets** : tout est dans `.env` (modèle : `.env.example`), ignoré par git. Jamais dans un commit, jamais dans Discord. Ethan transmet le fichier en message privé.
 

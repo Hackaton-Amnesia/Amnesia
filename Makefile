@@ -1,4 +1,4 @@
-.PHONY: up down logs ps install schema smoke approve ch weights lint models
+.PHONY: up down logs ps install schema smoke approve ch weights lint models api test
 
 up:            ## start Langfuse + ClickHouse (+ postgres/redis/minio)
 	docker compose up -d
@@ -24,3 +24,7 @@ lint:
 	uv run ruff check src scripts && uv run ruff format --check src scripts
 models:        ## list Mistral model ids available to your key (find exact Large 4 id)
 	uv run python -c "from hack.llm import client; print(sorted(m.id for m in client().models.list().data if 'large' in m.id or 'timestral' in m.id))"
+api:           ## web API on http://localhost:8000 (docs: /docs). Mock data by default (HACK_ENGINE=mock)
+	uv run uvicorn hack.api.app:app --reload --port 8000
+test:
+	uv run pytest -q
