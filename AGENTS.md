@@ -31,6 +31,20 @@
 
 Le resource pack le dit : une UI simple avec un backtest mesuré bat une démo léchée sans chiffres. **Chez nous l'UI est une priorité, et elle montre des chiffres.**
 
+### Ce que le resource pack demande en plus (relu le 5 décembre à 13h50) **(proposé)**
+
+**État constaté à 13h50** : `hack.pipeline` et `hack.agents` n'existent sur aucune branche poussée, et les 3 exécutions en base ont `stages = {"forecast": "stub", "agents": "stub"}`. À chaque démo, le jury vérifie que les prévisions viennent de Timestral et que chaque agent a sa trace Langfuse : **une exécution dont un étage est `stub` ne se montre pas au jury.** La priorité absolue reste une exécution réelle de bout en bout sur un État. Les ajouts ci-dessous viennent après, dans cet ordre.
+
+1. **Le plan de l'orchestrateur.** La règle 1 dit que Mistral Large 4 « décide quoi prévoir », et la deuxième chose que le jury regarde en démo est « le plan de l'orchestrateur, et quel agent prend chaque étape ». Aujourd'hui la chaîne prévoit un `top_n` fixe et le superviseur ne parle qu'à la fin. → Le superviseur ouvre l'exécution par **un seul appel** qui choisit les États, les catégories et `top_n` à partir d'un tableau agrégé en SQL (ventes récentes contre stock, par magasin et par catégorie). Le plan est écrit dans `agent_outputs` et ouvre la frise (§3 étape 1b, §5.3 `plan_run`).
+2. **Le niveau de service.** Le sujet du track 1 : quoi recommander, combien, **à quel niveau de service**, et que faire des ruptures. Le minimum : chaque quantité est nommée par son niveau de service (médiane = 50 %, q90 = 90 %), l'agent choisit par magasin lequel couvrir et dit pourquoi à partir de `m5_calendar` (événement, jours SNAP). La quantité reste lue dans `signals` : la règle 1 tient. La version complète est dans le ticket #20.
+3. **Les données cachées du jury.** `m5_sales` s'arrête au 2016-05-22 (1 941 jours) alors que le pack et `m5_calendar` vont jusqu'au 2016-06-19. **Hypothèse** : les 28 jours manquants sont les données du jugement. → Garder en base une exécution réelle à `as_of = 2016-05-22`, et un script qui note ses prévisions dès que les ventes réelles sont chargées.
+4. **Le SQL et l'appel de prévision à l'écran.** C'est la troisième chose que le jury regarde. → L'étape de prévision de la frise porte le texte du SQL et les paramètres de l'appel Timestral (§5.4).
+5. **Beaucoup de séries.** Le track demande chaque produit de chaque magasin ; `top_n = 50` donne environ 1 500 séries sur 30 490. → Mesurer le débit par lots, monter `top_n` aussi haut que le CPU le permet, et afficher « N séries prévues sur 30 490 ».
+6. **Le coût dans Langfuse.** Le jury veut la trace de l'exécution « avec sa latence et son coût ». `hack.llm.chat` n'envoie que les tokens ; notre coût est une estimation rangée dans les métadonnées. → Vérifier qu'une trace `mistral-large-4` affiche un coût non nul dans Langfuse ; sinon envoyer `cost_details`. Les prix de `harness/pricing.py` sont à vérifier avant d'être cités.
+7. **Timestral depuis le SQL.** Le pack parle d'un appel « straight from SQL ». Vérifié à 13h50 : notre service ClickHouse n'a aucune fonction Timestral (`system.functions`). On garde l'appel Python et on montre le SQL de sélection à côté.
+8. **Petits modèles pour les sous-agents.** Le pack l'autorise. Si le budget manque : agents d'État sur un petit modèle, superviseur toujours en `mistral-large-4`.
+9. **Dire ce qui est nouveau.** La section « During event » du `README.md` est encore vide : à remplir avant la vidéo.
+
 ---
 
 ## 2. Ce qu'on construit
@@ -81,6 +95,7 @@ L'interview de l'utilisateur, le branchement de ses propres données, la recherc
 | # | Qui | Ce qui se passe | Écrit dans |
 |---|---|---|---|
 | 1 | API | `POST /runs {as_of}` crée l'exécution et ouvre la trace Langfuse | `runs` |
+| 1b | Superviseur **(proposé)** | lit un tableau agrégé en SQL (ventes récentes contre stock) et écrit le plan : États, catégories, `top_n`, et pourquoi. Pas de nouveau statut : le plan fait partie de `forecasting` | `agent_outputs` |
 | 2 | Chaîne | pour chaque magasin × catégorie : sélection SQL des séries, prévision Timestral (28 j et 13 sem.), backtest sur les 28 jours avant `as_of` | `forecasts`, `backtests` |
 | 3 | Chaîne | demande prévue (médiane et q90) contre stock → besoin ou excédent, avec verdict de fiabilité | `signals` |
 | 4 | Agents d'État (×3, en parallèle) | lisent leurs signaux, proposent des transferts, écrivent leur rapport | `agent_outputs`, `actions` (`pending`) |
@@ -105,6 +120,7 @@ Statuts d'une exécution : `forecasting → state_planning → awaiting_state_ap
 
 Outils des agents (fonctions Python exposées au modèle, chacune tracée) :
 `get_signals(state, kind)`, `get_forecast(series_id, horizon)`, `get_backtest(store_id, cat_id)`, `propose_transfer(...)`, `propose_order(...)`, `write_report(...)`.
+**(proposé)** `get_calendar(state, start, end)` : événements et jours SNAP de `m5_calendar`, pour que la raison d'une action cite le calendrier.
 
 ---
 
@@ -159,17 +175,19 @@ Dans `raw_series`, la colonne `source` vaut `m5` ; les séries agrégées par ra
  "qty_median": 900, "qty_q90": 1180, "reason": "…", "forecast_id": "…", "reliability": "watch",
  "proposed_by": "supervisor"}
 ```
+**(proposé)** Champ en plus dans les deux formes : `"service_level": "median"` ou `"q90"`, le niveau que l'agent recommande de couvrir. Les deux quantités restent présentes.
 
 ### 5.3 Fonctions entre lots
 | Lot | Expose |
 |---|---|
 | data | `data.load_m5(limit_items_per_store=None)`, `data.build_inventory(as_of)`, `data.select_series(state, cat, as_of, top_n) -> DataFrame` (SQL) |
 | forecast | `pipeline.run(run_id, as_of, states=None, top_n=50) -> dict` (prévisions + backtest + signaux), `pipeline.reliability(store_id, cat_id, run_id) -> str` |
-| agents | `agents.run_state(run_id, state) -> StateReport`, `agents.run_supervisor(run_id) -> SupervisorReport` |
+| agents | `agents.run_state(run_id, state) -> StateReport`, `agents.run_supervisor(run_id) -> SupervisorReport` ; **(proposé)** `agents.plan_run(run_id, as_of, states=None) -> RunPlan` |
 | api | les routes ci-dessous ; orchestre `pipeline.run` → `run_state` ×3 → attente → `run_supervisor` |
 
 `StateReport` : `{state, summary, alerts: [{store_id, item_id, days_to_stockout, reliability}], transfers: [action_id], unmet_needs: [{store_id, item_id, qty_median, qty_q90}]}`.
 `SupervisorReport` : `{summary, orders: [action_id], notes}`.
+**(proposé)** `RunPlan` : `{states, cats, top_n, reason}`. `pipeline.run` accepte alors `cats=None` en plus ; sans plan, il prévoit tout comme avant.
 
 ### 5.4 API HTTP (FastAPI, port 8000) — mode d'emploi : `docs/API.md`
 | Méthode | Route | Réponse |
@@ -181,11 +199,12 @@ Dans `raw_series`, la colonne `source` vaut `m5` ; les séries agrégées par ra
 | GET | `/runs/latest` | la dernière exécution terminée (plan B de la démo) |
 
 `timeline[]` : `{step, agent, started_at, duration_ms, tokens_in, tokens_out, cost_usd, summary}`.
+**(proposé)** Champs facultatifs sur l'étape de prévision : `sql` (le texte de la requête de sélection) et `forecast_call` : `{model_name, model_size, context_length, horizon, n_series}`.
 
 ### 5.5 Langfuse
 - **Une trace par exécution** (`session_id = run_id`), un span par étape du §3, une génération par appel Mistral, un span par appel Timestral et par grosse requête SQL.
 - **Scores** posés sur la trace : `mase`, `coverage_80`, `reliability`, et `hil_decision` à chaque décision humaine.
-- **Le coût par exécution** est lu dans Langfuse et affiché dans l'interface.
+- **Le coût par exécution** est lu dans Langfuse et affiché dans l'interface. À vérifier sur une trace `mistral-large-4` : si Langfuse affiche 0 $, la génération doit envoyer `cost_details`.
 
 ---
 
