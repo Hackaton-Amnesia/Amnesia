@@ -6,7 +6,7 @@ Où tourne chaque morceau, et comment une fusion sur `main` arrive en ligne.
 |---|---|---|---|
 | **Interface (`web/`), adresse de la démo** | serveur de Lucas (VPS), derrière son proxy HTTPS | **`https://amnesia.lucasnicolas.dev`** | automatique : moins de 2 minutes après chaque fusion sur `main` qui touche `web/` |
 | Interface, copie sur Vercel | Vercel, offre gratuite (Hobby), projet `amnesia` | `https://amnesia-iota.vercel.app` | bloquée jusqu'au 6 décembre après-midi (quota d'envoi, voir plus bas) |
-| API + Timestral (`src/hack/`) | machine avec GPU de Lucas, derrière son proxy HTTPS | `https://api.lucasnicolas.dev/amnesia` | à la main : Lucas lance `amnesia-deploy` |
+| API + Timestral (`src/hack/`) | machine avec GPU de Lucas, derrière son proxy HTTPS | `https://api.lucasnicolas.dev/amnesia` | automatique : dans la minute qui suit une fusion sur `main` qui touche le back, sauf pendant qu'une exécution travaille |
 | ClickHouse, Langfuse, Mistral | services cloud | voir `.env` | — |
 
 Vérifier l'API : `curl https://api.lucasnicolas.dev/amnesia/health`. La réponse dit quel moteur tourne (`engine`) et si chaque étage est réel ou factice (`stages`).
@@ -65,6 +65,15 @@ Sans `NEXT_PUBLIC_API_URL`, ou avec `NEXT_PUBLIC_MOCK=1`, l'interface affiche de
 
 ## L'API
 
-Elle tourne en un seul processus (les exécutions en cours et le modèle Timestral sont gardés en mémoire). Après une fusion sur `main` qui touche `src/`, Lucas lance `amnesia-deploy` : `git pull`, `uv sync`, redémarrage, puis contrôle de `/health`.
+Elle tourne en un seul processus (les exécutions en cours et le modèle Timestral sont gardés en mémoire).
+
+Chaque minute, la machine regarde `main`. Si `src/`, `sql/`, `pyproject.toml` ou `uv.lock` ont changé : `git pull`, `uv sync`, redémarrage, puis contrôle de `/health`.
+
+- **Pas de redémarrage pendant qu'une exécution travaille** (`forecasting`, `state_planning`, `supervising`) : le serveur la marquerait `failed`. La mise à jour attend qu'elle passe en pause ou se termine. Une exécution qui attend une décision humaine ne bloque rien : elle est relue depuis ClickHouse au redémarrage et repart à la décision.
+- **Si la nouvelle version ne répond pas**, retour au commit précédent ; ce commit n'est pas retenté tant que `main` ne bouge pas.
+- Un commit qui ne touche que la doc ou `web/` ne redémarre pas l'API.
+- Côté Lucas : `journalctl --user -u amnesia-autodeploy -n 50` pour le journal, `amnesia-deploy` pour forcer une mise à jour.
+
+**Attention aux API lancées en local** : elles écrivent dans la même table `runs`. Le serveur ne voit pas ces exécutions tant qu'il ne redémarre pas, et à son redémarrage il marque `failed` celles qui étaient en cours (« interrompue par un redémarrage du serveur »).
 
 L'adresse est publique et sans mot de passe, parce que le navigateur l'appelle directement : quiconque la connaît peut lancer une exécution, donc dépenser des crédits Mistral.
