@@ -176,6 +176,29 @@ export interface Backtest {
   /** Real API extras. */
   horizon_days?: number;
   naive_mase?: number;
+  /** Séries où Timestral fait pire que le naïf saisonnier (API réelle). */
+  misses?: BacktestMisses | null;
+}
+
+export interface BacktestMisses {
+  n_worse_than_naive: number;
+  share_worse_than_naive: number | null;
+  worst: { series_id: string; mase: number; naive_mase: number }[];
+}
+
+/** Effet chiffré des actions approuvées (GET /runs/{id}, bloc `impact`). */
+export interface Impact {
+  needs_total: number;
+  needs_covered: number;
+  needs_pending: number;
+  needs_rejected: number;
+  needs_uncovered: number;
+  units_secured: number;
+  units_at_stake_median: number;
+  units_at_stake_q90: number;
+  revenue_protected_usd: number | null;
+  prices_known: boolean;
+  summary: string;
 }
 
 /** §5.4 GET /runs/{run_id} */
@@ -192,6 +215,8 @@ export interface Run {
   backtest: Backtest | null;
   cost_usd: number;
   langfuse_trace_url: string | null;
+  /** Absent en mode mock et sur les exécutions d'avant ce bloc. */
+  impact?: Impact | null;
   // --- Real API extras (absent in mock mode) ---
   /** Raw per-series alerts (`alerts` above is grouped per state for the banners). */
   stockout_alerts?: StockoutAlert[];

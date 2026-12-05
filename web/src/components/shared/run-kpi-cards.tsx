@@ -24,6 +24,9 @@ export function RunKpiCards({ run, className }: { run: Run | undefined; classNam
     : null;
   const nStores = new Set(stockouts.flatMap((a) => a.store_ids)).size;
   const bt = run.backtest;
+  // Le naïf saisonnier, mesuré sur les mêmes séries, n'a pas un MASE de 1 : on compare aux deux.
+  const naive = bt?.naive_mase && bt.naive_mase > 0 ? bt.naive_mase : null;
+  const beatsNaive = bt ? bt.mase < (naive ?? 1) : false;
   const coverageOk = bt ? bt.coverage_80 >= 0.7 && bt.coverage_80 <= 0.9 : false;
   return (
     <KpiCards
@@ -47,15 +50,20 @@ export function RunKpiCards({ run, className }: { run: Run | undefined; classNam
           term: 'mase',
           value: bt ? dec.format(bt.mase) : '—',
           hint: bt
-            ? bt.mase < 1
-              ? `${pct.format(1 - bt.mase)} d’erreur en moins`
-              : 'pire que le naïf'
+            ? naive !== null
+              ? beatsNaive
+                ? `naïf : ${dec.format(naive)}, soit ${pct.format(1 - bt.mase / naive)} d’erreur en moins`
+                : `pire que le naïf (${dec.format(naive)})`
+              : beatsNaive
+                ? `${pct.format(1 - bt.mase)} d’erreur en moins`
+                : 'pire que le naïf'
             : 'backtest en cours',
-          tone: bt ? (bt.mase < 1 ? 'good' : 'bad') : undefined,
+          tone: bt ? (beatsNaive ? 'good' : 'bad') : undefined,
           help: (
             <>
-              MASE mesuré sur le backtest : 28 jours cachés au modèle. Sous 1, la prévision bat le
-              naïf saisonnier.
+              MASE mesuré sur le backtest : 28 jours cachés au modèle. Plus il est bas, mieux
+              c’est. Il se compare au MASE du naïf saisonnier (les ventes de la semaine
+              précédente, répétées) mesuré sur les mêmes séries.
             </>
           ),
           sub: bt ? `${bt.n_series} séries · WQL ${dec.format(bt.wql)}` : undefined,

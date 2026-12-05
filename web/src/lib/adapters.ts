@@ -18,6 +18,7 @@ import type {
   ActionStatus,
   AgentCall,
   Alert,
+  BacktestMisses,
   DecisionKind,
   DeptItem,
   DeptItems,
@@ -27,6 +28,7 @@ import type {
   FlowNode,
   ForecastHorizon,
   ForecastResponse,
+  Impact,
   Reliability,
   Run,
   RunStatus,
@@ -123,6 +125,7 @@ export interface ApiBacktestSummary {
   wql: number;
   coverage_80: number;
   naive_mase: number;
+  misses?: BacktestMisses | null;
 }
 
 export type ApiRunStatus = RunStatus;
@@ -146,6 +149,7 @@ export interface ApiRun {
   /** Which engine stages are real or placeholders (api/ports.py): forecast / agents -> 'real' | 'stub'. */
   stages?: Record<string, string>;
   error?: string | null;
+  impact?: Impact | null;
 }
 
 export interface ApiRunSummary {
@@ -359,6 +363,7 @@ export function adaptRun(r: ApiRun): Run {
     mock: r.mock,
     stages: r.stages ?? {},
     error: r.error ?? null,
+    impact: r.impact ?? null,
   };
 }
 
