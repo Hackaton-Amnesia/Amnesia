@@ -163,7 +163,11 @@ def read_backtest(run_id: str) -> BacktestSummary | None:
 def real_state(run_id: str, state: str, as_of: date, store: Store) -> StateReport:
     from hack import agents
 
-    return StateReport.model_validate(_plain(agents.run_state(run_id, state)))
+    raw = dict(_plain(agents.run_state(run_id, state)))
+    # The agent's alerts are a short form (store, item, days, reliability). The engine already
+    # holds the complete alerts read from `signals` and attaches them to the report itself.
+    raw["alerts"] = []
+    return StateReport.model_validate(raw)
 
 
 def real_supervisor(run_id: str, states: list[str], store: Store) -> SupervisorReport:

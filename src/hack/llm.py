@@ -7,6 +7,7 @@ from mistralai.client import Mistral
 
 from hack import db
 from hack.config import settings
+from hack.harness import steering
 from hack.harness.pricing import cost_details
 from hack.tracing import langfuse, observe, trace_id
 
@@ -29,6 +30,7 @@ def chat(
     temperature: float = 0.2,
 ) -> dict:
     """Return {"content": str, "tool_calls": list, "raw": response}."""
+    steered = steering.apply(messages, agent=agent, run_id=run_id)  # human instructions, if any
     kwargs: dict = {
         "model": settings.mistral_model,
         "messages": messages,
@@ -58,7 +60,7 @@ def chat(
             usage.prompt_tokens or 0,
             usage.completion_tokens or 0,
         ),
-        metadata={"agent": agent, "run_id": run_id},
+        metadata={"agent": agent, "run_id": run_id, **({"steering": steered} if steered else {})},
     )
     db.log_agent_output(
         run_id=run_id,

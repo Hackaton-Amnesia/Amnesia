@@ -87,6 +87,11 @@ class MockEngine:
 
         return timeline_trace(run)
 
+    def observation(self, run: Run, observation_id: str) -> dict:
+        from hack.api.views import timeline_detail
+
+        return timeline_detail(run, observation_id)
+
     def rerun(self, run_id: str, agent: str, model: str) -> dict:
         """Pretend to run one agent again on another model: new cost, same summary."""
         from hack.api.views import agent_calls

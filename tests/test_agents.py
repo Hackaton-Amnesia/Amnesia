@@ -59,9 +59,8 @@ def _load(name):
 
 @pytest.fixture()
 def fake_db(monkeypatch):
-    from hack.agents import tools
-
     from hack import db
+    from hack.agents import tools
 
     store = FakeDB(
         signals=_load("signals"), forecasts=_load("forecasts"), backtests=_load("backtests")

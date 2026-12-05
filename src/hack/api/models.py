@@ -177,3 +177,10 @@ class Forecast(BaseModel):
     forecast: Fan
     backtest: BacktestWindow  # the last 28 days before as_of, hidden from the model
     mock: bool = False  # true = placeholder curve, not a Timestral forecast
+
+
+class InstructionsIn(BaseModel):
+    """PUT /agents/{agent}/instructions (issue #5): standing instructions for one agent."""
+
+    text: str = Field(max_length=4000)
+    by: str = Field(min_length=1, description="Name of the human who writes them")
