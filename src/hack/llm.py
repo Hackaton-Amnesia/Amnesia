@@ -7,7 +7,7 @@ from mistralai.client import Mistral
 from hack import db
 from hack.config import settings
 from hack.harness import steering
-from hack.harness.pricing import cost_details
+from hack.harness.pricing import cost_breakdown
 from hack.tracing import langfuse, observe, trace_id
 
 
@@ -78,11 +78,7 @@ def chat(
         model_parameters={"temperature": temperature},
         usage_details={"input": usage.prompt_tokens or 0, "output": usage.completion_tokens or 0},
         # Coût en USD, seulement si le prix du modèle est connu (sinon None : aucun coût envoyé).
-        cost_details=cost_details(
-            resp.model or settings.mistral_model,
-            usage.prompt_tokens or 0,
-            usage.completion_tokens or 0,
-        ),
+        cost_details=cost_breakdown(resp.model or settings.mistral_model, usage),
         metadata={"agent": agent, "run_id": run_id, **({"steering": steered} if steered else {})},
     )
     db.log_agent_output(
