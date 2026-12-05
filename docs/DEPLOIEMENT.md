@@ -32,7 +32,7 @@ Pourquoi pas le branchement Git de Vercel : le dépôt est privé et appartient 
 | `VERCEL_ORG_ID` | identifiant du compte Vercel |
 | `VERCEL_PROJECT_ID` | identifiant du projet Vercel |
 
-S'il en manque un, le workflow s'arrête avec une erreur qui le dit.
+S'il en manque un, le workflow s'arrête à l'étape « Check Vercel secrets », avec une erreur qui le dit.
 
 ### Variables du projet Vercel
 
