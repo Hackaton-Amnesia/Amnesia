@@ -69,6 +69,24 @@ def test_timestral_is_called_inside_the_entry_points_only():
     for path in FORECAST.glob("*.py"):
         lines = path.read_text().splitlines()
         for i, line in enumerate(lines):
-            if re.search(MODEL_CALL, line) and _enclosing_function(lines, i) != ENTRY.get(path.name):
+            if re.search(MODEL_CALL, line) and _enclosing_function(lines, i) != ENTRY.get(
+                path.name
+            ):
                 offenders.append(f"{path.name}:{i + 1}")
-    assert not offenders, f"appel Timestral hors d'une fonction @observe (pas de span) : {offenders}"
+    assert not offenders, (
+        f"appel Timestral hors d'une fonction @observe (pas de span) : {offenders}"
+    )
+
+
+def test_the_tests_send_nothing_to_langfuse():
+    """Le projet Langfuse est celui que le jury ouvre : les tests n'y écrivent pas.
+
+    Le client est unique par processus. S'il est créé actif avant `tests/conftest.py` (par un
+    fichier que pytest ramasse hors de `tests/`), tous les tests tracent pour de bon.
+    """
+    from hack.tracing import langfuse
+
+    assert langfuse._tracing_enabled is False, (
+        "client Langfuse actif pendant les tests : quelque chose importe hack.tracing avant "
+        "tests/conftest.py (voir [tool.pytest.ini_options] dans pyproject.toml)"
+    )

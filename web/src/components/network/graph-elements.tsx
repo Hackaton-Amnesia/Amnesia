@@ -77,8 +77,9 @@ export function GraphStyles() {
     <style>{`
       @keyframes network-flow { to { stroke-dashoffset: -34; } }
       .network-flow { animation: network-flow 0.9s linear infinite; }
-      @keyframes network-pulse { 0% { transform: scale(1); opacity: .55 } 100% { transform: scale(1.35); opacity: 0 } }
-      .network-pulse { animation: network-pulse 1.6s ease-out infinite; }
+      @keyframes network-pulse { 0% { transform: scale(1); opacity: .8 } 100% { transform: scale(1.3); opacity: 0 } }
+      .network-pulse { animation: network-pulse 2.4s ease-out infinite; }
+      @media (prefers-reduced-motion: reduce) { .network-pulse, .network-flow { animation: none; } }
       .react-flow__node-circle { cursor: pointer; }
     `}</style>
   );

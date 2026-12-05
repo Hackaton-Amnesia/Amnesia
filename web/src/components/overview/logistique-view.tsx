@@ -3,16 +3,20 @@
 // LOGISTICIAN screen: national flow graph with decisions (demo steps 1, 4, 5).
 
 import {
+  ArrowRightIcon,
   BotIcon,
   CircleCheckIcon,
   InfoIcon,
   MousePointerClickIcon,
   TriangleAlertIcon,
 } from 'lucide-react';
+import Link from 'next/link';
 import { useCallback, useMemo, useState } from 'react';
 
-import { ActionList, DecisionPanel } from '@/components/decisions/decision-panel';
+import { PendingDecisionList } from '@/components/decisions/pending-decision-row';
+import { DecisionInspector } from '@/components/decision-inspector';
 import { FLOW_GRAPH_CAPTION, FlowGraphLegend, FlowGraphView } from '@/components/graph/flow-graph';
+import { ImpactCard } from '@/components/overview/impact-card';
 import { useRunContext } from '@/components/providers/run-context';
 import { AlertSummary } from '@/components/shared/alert-summary';
 import { EmptyState, ErrorState, LoadingState } from '@/components/shared/states';
@@ -146,7 +150,51 @@ export function LogistiqueView() {
         )
       )}
 
+      {/* Pending decisions first: what the logistician has to sign. */}
+      <Card className="min-w-0" size="sm">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            Décisions en attente
+            <span
+              className={cn(
+                'num rounded-full px-2 py-0.5 text-sm',
+                pendingCount
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-muted text-muted-foreground',
+              )}
+            >
+              {pendingCount}
+            </span>
+          </CardTitle>
+          <CardDescription>
+            Proposées par les agents, rien ne part sans votre signature.
+            {filterLabel ? ` Filtré : ${filterLabel}.` : ''}
+          </CardDescription>
+          <CardAction>
+            <Link
+              href={hrefWithRun('/carte')}
+              className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+            >
+              Tout voir sur la carte
+              <ArrowRightIcon className="size-4" />
+            </Link>
+          </CardAction>
+        </CardHeader>
+        <CardContent>
+          <PendingDecisionList
+            state={filters.state ?? undefined}
+            deptId={filters.deptId ?? undefined}
+            onSelect={openAction}
+            selectedActionId={panelOpen ? panelActionId : null}
+            emptyTitle={emptyTitleFor(run)}
+            emptyDescription={emptyDescriptionFor(run)}
+          />
+        </CardContent>
+      </Card>
+
       <CurrentRunKpiCards />
+
+      <ImpactCard run={run} />
 
       <Card className="min-w-0">
         <CardHeader>
@@ -202,42 +250,11 @@ export function LogistiqueView() {
         </CardContent>
       </Card>
 
-      <div className="grid grid-cols-1 items-start gap-4">
-        <Card className="min-w-0">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-lg">
-              Décisions en attente
-              <span
-                className={cn(
-                  'num rounded-full px-2 py-0.5 text-sm',
-                  pendingCount
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-muted text-muted-foreground',
-                )}
-              >
-                {pendingCount}
-              </span>
-            </CardTitle>
-            <CardDescription>
-              {filterLabel ? `Filtré : ${filterLabel}` : 'En attente d’abord'}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ActionList
-              className="grid gap-2 md:grid-cols-2 2xl:grid-cols-3"
-              state={filters.state ?? undefined}
-              deptId={filters.deptId ?? undefined}
-              onSelect={openAction}
-              selectedActionId={panelOpen ? panelActionId : null}
-              quickActions
-              emptyTitle={emptyTitleFor(run)}
-              emptyDescription={emptyDescriptionFor(run)}
-            />
-          </CardContent>
-        </Card>
-      </div>
-
-      <DecisionPanel actionId={panelActionId} open={panelOpen} onOpenChange={setPanelOpen} />
+      <DecisionInspector
+        actionId={panelOpen ? panelActionId : null}
+        onClose={() => setPanelOpen(false)}
+        variant="sheet"
+      />
     </>
   );
 }

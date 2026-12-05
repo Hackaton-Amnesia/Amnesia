@@ -10,7 +10,6 @@
 .carte-dark .carte-map {
   background: #101013;
 }
-
 /* Pending routes: dashes flow in the direction of the move (offset = pattern length). */
 @keyframes carte-dash-24 {
   to {
@@ -44,7 +43,7 @@
   animation: carte-appear 0.6s ease-out;
 }
 
-/* Alert halo on stores (pulsing red ring). */
+/* Alerte sur un magasin : un seul anneau fin qui s'élargit, lentement. Pas d'aplat, pas de double halo. */
 .carte-pulse {
   pointer-events: none;
 }
@@ -52,21 +51,23 @@
   position: absolute;
   inset: 0;
   border-radius: 9999px;
-  background: rgba(220, 38, 38, 0.35);
-  border: 2px solid rgba(220, 38, 38, 0.8);
-  animation: carte-pulse 1.8s ease-out infinite;
-}
-.carte-pulse span + span {
-  animation-delay: 0.9s;
+  border: 1.5px solid var(--need, #c4001d);
+  animation: carte-pulse 2.4s ease-out infinite;
 }
 @keyframes carte-pulse {
   0% {
-    transform: scale(0.45);
+    transform: scale(0.5);
     opacity: 0.9;
   }
   100% {
-    transform: scale(1.35);
+    transform: scale(1.1);
     opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .carte-pulse span {
+    animation: none;
+    opacity: 0.5;
   }
 }
 
@@ -119,14 +120,18 @@
   display: none;
 }
 .leaflet-tooltip.carte-hover {
-  max-width: 340px;
+  max-width: 280px;
   white-space: normal;
-  border-radius: 8px;
+  border: 1px solid var(--border, #e3e3de);
+  box-shadow: 0 4px 16px rgb(16 16 19 / 10%);
+  border-radius: 6px;
   padding: 8px 10px;
   font-size: 13px;
 }
 .carte-map .leaflet-popup-content-wrapper {
-  border-radius: 10px;
+  border: 1px solid var(--border, #e3e3de);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgb(16 16 19 / 12%);
 }
 /* Boutons de zoom : même trait que le reste de l'interface. */
 .carte-map .leaflet-bar {
@@ -138,6 +143,9 @@
 .carte-map .leaflet-bar a {
   color: var(--foreground, #101013);
   border-bottom-color: var(--border, #e3e3de);
+}
+.carte-map .leaflet-control-attribution {
+  background: rgb(250 250 244 / 85%);
 }
 .carte-map .leaflet-popup-content {
   margin: 12px 14px;

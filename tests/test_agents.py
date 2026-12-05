@@ -285,3 +285,49 @@ def test_transfer_q90_is_capped_by_source_median_surplus_not_its_q90(monkeypatch
     p = sent["payload"]
     assert (p["qty_median"], p["qty_q90"]) == (147, 188)
     assert p["qty_q90"] >= p["qty_median"]
+
+
+# --- the supervisor counts what the human signed off, not what the agent proposed --------------
+
+
+def test_supervisor_uses_the_quantity_the_human_signed_off(fake_db, monkeypatch):
+    from hack import agents
+
+    rows = _load("actions")
+    edited = json.loads(rows[0]["payload"])  # HOUSEHOLD_1_118 CA_1 -> CA_3, proposed 310 / 420
+    edited["qty_decided"] = 200  # the human cut it to 200
+    rows[0] = {**rows[0], "status": "executed_sandbox", "payload": json.dumps(edited)}
+    fake_db.tables["actions"] = rows
+    _fake_chat(monkeypatch, {"supervisor": ["supervisor"]})
+    agents.run_supervisor(RUN)
+
+    orders = {
+        (a["payload"]["store_id"], a["payload"]["item_id"]): a["payload"]
+        for a in fake_db.actions(kind="order")
+    }
+    # need 310 / 420 at CA_3, 200 sent: 110 left at the median, 220 at q90
+    household = orders[("CA_3", "HOUSEHOLD_1_118")]
+    assert (household["qty_median"], household["qty_q90"]) == (110, 220)
+
+
+def test_service_level_quantity_subtracts_the_signed_off_transfer(fake_db, monkeypatch):
+    from hack import agents
+    from hack.agents import tools
+
+    rows = _load("actions")
+    edited = json.loads(rows[0]["payload"])  # HOUSEHOLD_1_118 CA_1 -> CA_3, proposed 310 / 420
+    edited["qty_decided"] = 200  # the human cut it to 200
+    rows[0] = {**rows[0], "status": "executed_sandbox", "payload": json.dumps(edited)}
+    fake_db.tables["actions"] = rows
+    seen = {}
+    monkeypatch.setattr(
+        tools,
+        "_service_level",
+        lambda run_id, need, transferred: seen.update(
+            {(need["store_id"], need["item_id"]): transferred}
+        ),
+    )
+    _fake_chat(monkeypatch, {"supervisor": ["supervisor"]})
+    agents.run_supervisor(RUN)
+
+    assert seen[("CA_3", "HOUSEHOLD_1_118")] == 200  # not the agent's 420

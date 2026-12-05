@@ -33,6 +33,12 @@ allow-direct-references = true
 [tool.hatch.build.targets.wheel]
 packages = ["src/hack"]
 
+[tool.pytest.ini_options]
+# Seulement tests/ et seulement test_*.py : `scripts/smoke_test.py` correspondait au motif `*_test.py`,
+# pytest l'importait en premier et créait le client Langfuse actif avant que les tests le coupent.
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+
 [tool.ruff]
 line-length = 100
 src = ["src"]
