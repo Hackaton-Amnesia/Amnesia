@@ -262,3 +262,26 @@ def test_invalid_json_twice_logs_error_and_other_states_continue(fake_db, monkey
     assert errors, "the failure must be written to agent_outputs"
     assert reports["CA"]["transfers"], "CA keeps going"
     assert "WI" in reports
+
+
+# --- transfer range: q90 never below the median ------------------------------------------------
+
+
+def test_transfer_q90_is_capped_by_source_median_surplus_not_its_q90(monkeypatch):
+    """Real case (TX, 2016-04-24): the source covers its median demand but not its q90."""
+    from hack.agents import tools
+
+    sent = {}
+    monkeypatch.setattr(tools.actions, "propose", lambda **kw: sent.update(kw) or "id")
+    need = {
+        "store_id": "TX_2", "item_id": "HOUSEHOLD_1_110", "gap_median": -146.87,
+        "gap_q90": -313.0, "reliability": "reliable", "forecast_id": "f",
+    }  # fmt: skip
+    source = {
+        "store_id": "TX_3", "item_id": "HOUSEHOLD_1_110", "gap_median": 187.8, "gap_q90": -40.0,
+        "reliability": "reliable", "demand_median": 120.0, "horizon_days": 28, "on_hand": 307.8,
+    }  # fmt: skip
+    tools.propose_transfer("run", need, source, "raison", "state_agent_TX")
+    p = sent["payload"]
+    assert (p["qty_median"], p["qty_q90"]) == (147, 188)
+    assert p["qty_q90"] >= p["qty_median"]
