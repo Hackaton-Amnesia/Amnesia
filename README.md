@@ -77,6 +77,6 @@ State of `main` on 5 December at 15:40. Update this section if it changes before
 | State agents and supervisor | Real: Mistral Large 4, three state agents and a supervisor. Checked end to end on Texas (runs `5957d41a`, `f5df85fc`): 3 transfers proposed, approved, edited and rejected by a human, then 6 supplier orders that account for those decisions |
 | Service levels | Targets per category (98 / 95 / 90 %) are our choice, not a client's; one line to change in `src/hack/agents/tools.py` |
 | Human decisions, sandbox, traces | Real |
-| Cost per run | Tokens are real (from Mistral's response); dollars are tokens × public list prices in `src/hack/harness/pricing.py`, not an invoice. About $0.05 for one Texas run |
+| Cost per run | Tokens are real (from Mistral's response); dollars are tokens × public list prices in `src/hack/harness/pricing.py`, not an invoice. About $0.03 for one Texas run (12,782 input and 8,500 output tokens at $0.70 / $2.10 per million) |
 | Jury holdout | Tooling ready (`scripts/holdout.py`), not run: the data is released at judging time |
 | Actions in the world | None. Everything stops in a sandbox table |
