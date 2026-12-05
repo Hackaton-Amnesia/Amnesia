@@ -3,7 +3,7 @@
 // Fan chart (courbe en éventail): history, median forecast, q10–q90 band, backtest window
 // (actual vs predicted over the 28 days hidden from the model) and the "aujourd'hui" line.
 
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import {
   Area,
   CartesianGrid,
@@ -64,6 +64,8 @@ interface FanRow {
   band: [number, number] | null;
   bt_actual: number | null;
   bt_predicted: number | null;
+  /** Expected value ≈ 0.3·q10 + 0.4·median + 0.3·q90 (Swanson's rule, 3 quantiles). */
+  expected: number | null;
 }
 
 export interface FanChartModel {
@@ -95,6 +97,10 @@ export function toFanRows(data: ForecastResponse): FanChartModel {
       band: q10 !== null && q90 !== null ? [q10, q90] : null,
       bt_actual: b ? b.a : null,
       bt_predicted: b ? b.p : null,
+      expected:
+        q10 !== null && q90 !== null && data.median[i] != null
+          ? 0.3 * q10 + 0.4 * (data.median[i] as number) + 0.3 * q90
+          : null,
     };
   });
   return {
@@ -104,6 +110,57 @@ export function toFanRows(data: ForecastResponse): FanChartModel {
     backtestEnd: data.backtest.ts[data.backtest.ts.length - 1] ?? null,
   };
 }
+
+/** Mean daily sales over the last `days` observed days (null if no history). */
+export function recentDailyMean(model: FanChartModel, days = 56): number | null {
+  const h = model.rows.map((r) => r.history).filter((v): v is number => v !== null);
+  if (!h.length) return null;
+  const tail = h.slice(-days);
+  return tail.reduce((a, b) => a + b, 0) / tail.length;
+}
+
+const sumOrNull = (vals: (number | null)[]): number | null => {
+  const xs = vals.filter((v): v is number => v !== null);
+  return xs.length ? xs.reduce((a, b) => a + b, 0) : null;
+};
+
+/** 7-day buckets aligned so that one bucket ends on as_of; each value is the weekly sum. */
+export function toWeekly(model: FanChartModel): FanChartModel {
+  const { rows, asOf } = model;
+  if (!rows.length) return model;
+  const anchor = asOf ? rows.findIndex((r) => r.ts === asOf) : rows.length - 1;
+  const start = Math.max(0, (anchor + 1) % 7);
+  const out: FanRow[] = [];
+  if (start > 0) out.push(bucket(rows.slice(0, start)));
+  for (let i = start; i < rows.length; i += 7) out.push(bucket(rows.slice(i, i + 7)));
+  const inBt = (r: FanRow) => r.bt_actual !== null;
+  const bt = out.filter(inBt);
+  return {
+    rows: out,
+    asOf: asOf ? (out.find((r) => r.ts >= asOf)?.ts ?? asOf) : null,
+    backtestStart: bt[0]?.ts ?? null,
+    backtestEnd: bt[bt.length - 1]?.ts ?? null,
+  };
+}
+
+function bucket(rs: FanRow[]): FanRow {
+  const q10 = sumOrNull(rs.map((r) => r.q10));
+  const q90 = sumOrNull(rs.map((r) => r.q90));
+  return {
+    ts: rs[rs.length - 1].ts,
+    history: rs.every((r) => r.history === null) ? null : sumOrNull(rs.map((r) => r.history)),
+    median: sumOrNull(rs.map((r) => r.median)),
+    q10,
+    q90,
+    band: q10 !== null && q90 !== null ? [q10, q90] : null,
+    bt_actual: sumOrNull(rs.map((r) => r.bt_actual)),
+    bt_predicted: sumOrNull(rs.map((r) => r.bt_predicted)),
+    expected: sumOrNull(rs.map((r) => r.expected)),
+  };
+}
+
+/** Below this mean daily sales, the daily median is often 0: show weeks by default. */
+export const LOW_VOLUME_PER_DAY = 2;
 
 const LEGEND: { label: string; swatch: ReactNode }[] = [
   {
@@ -225,13 +282,43 @@ export function FanChart({
   hideLegend = false,
   className,
 }: FanChartProps) {
-  const model = useMemo(() => toFanRows(data), [data]);
+  const daily = useMemo(() => toFanRows(data), [data]);
+  const mean = useMemo(() => recentDailyMean(daily), [daily]);
+  const lowVolume = mean !== null && mean < LOW_VOLUME_PER_DAY;
+  const [weeklyChoice, setWeeklyChoice] = useState<boolean | null>(null);
+  const weekly = weeklyChoice ?? lowVolume;
+  const model = useMemo(() => (weekly ? toWeekly(daily) : daily), [daily, weekly]);
   const { rows, asOf, backtestStart, backtestEnd } = model;
 
   return (
     <div className={cn('flex flex-col gap-3', className)}>
       {title && <h3 className="text-lg font-semibold">{withItemNames(title)}</h3>}
       {!hideLegend && <FanChartLegend />}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+        <span>
+          {lowVolume
+            ? `Ventes rares (${formatQty(mean ?? 0)} par jour) : la médiane quotidienne vaut souvent 0. La ligne pointillée est la moyenne attendue ; la quantité signée suit la bande q90.`
+            : weekly
+              ? 'Sommes par semaine.'
+              : 'Ventes et prévision par jour.'}
+        </span>
+        <span className="inline-flex overflow-hidden rounded-md border">
+          {(['jour', 'semaine'] as const).map((g) => (
+            <button
+              key={g}
+              type="button"
+              onClick={() => setWeeklyChoice(g === 'semaine')}
+              className={cn(
+                'px-2 py-0.5 focus-visible:outline-2',
+                (g === 'semaine') === weekly ? 'bg-foreground text-background' : 'bg-background',
+              )}
+              aria-pressed={(g === 'semaine') === weekly}
+            >
+              {g === 'jour' ? 'Par jour' : 'Par semaine'}
+            </button>
+          ))}
+        </span>
+      </div>
       <div style={{ height }} className="w-full">
         <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 640, height }}>
           <ComposedChart data={rows} margin={{ top: 28, right: 16, bottom: 4, left: 0 }}>
@@ -298,6 +385,15 @@ export function FanChart({
               stroke={FAN_COLORS.predicted}
               strokeWidth={2.5}
               strokeDasharray="6 4"
+              dot={false}
+              isAnimationActive={false}
+            />
+            <Line
+              dataKey="expected"
+              name="Moyenne attendue"
+              stroke={FAN_COLORS.median}
+              strokeWidth={2}
+              strokeDasharray="2 4"
               dot={false}
               isAnimationActive={false}
             />
