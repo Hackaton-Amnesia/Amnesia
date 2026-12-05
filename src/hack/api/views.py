@@ -5,7 +5,7 @@ import base64
 import json
 import os
 import urllib.request
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from hack.api.kpis import DEPTS, dept_of
@@ -197,20 +197,84 @@ def timeline_trace(run: Run) -> dict:
     }
 
 
-def fetch_observations(trace_id: str, timeout: float = 6.0) -> list[dict]:
-    """Every observation of a trace, from the Langfuse public API."""
+def _langfuse_get(path: str, timeout: float = 6.0) -> dict:
     host = (os.getenv("LANGFUSE_HOST") or os.getenv("LANGFUSE_BASE_URL") or "").rstrip("/")
     public, secret = os.getenv("LANGFUSE_PUBLIC_KEY", ""), os.getenv("LANGFUSE_SECRET_KEY", "")
     if not (host and public and secret):
         raise RuntimeError("Langfuse keys missing")
-    url = (
-        f"{host}/api/public/v2/observations?fields=core,basic,usage,model&traceId={trace_id}"
-        f"&fromStartTime={datetime.now(UTC).date().isoformat()}T00:00:00Z&limit=200"
-    )
     token = base64.b64encode(f"{public}:{secret}".encode()).decode()
-    req = urllib.request.Request(url, headers={"Authorization": f"Basic {token}"})
+    req = urllib.request.Request(f"{host}{path}", headers={"Authorization": f"Basic {token}"})
     with urllib.request.urlopen(req, timeout=timeout) as res:
-        return json.load(res).get("data") or []
+        return json.load(res)
+
+
+def fetch_observations(trace_id: str, io: bool = False, timeout: float = 6.0) -> list[dict]:
+    """Every observation of a trace, from the Langfuse public API. io=True adds inputs and outputs."""
+    fields = "core,basic,usage,model" + (",io,metadata" if io else "")
+    return (
+        _langfuse_get(
+            f"/api/public/v2/observations?fields={fields}&traceId={trace_id}"
+            f"&fromStartTime={(datetime.now(UTC) - timedelta(days=2)).date().isoformat()}T00:00:00Z"
+            f"&limit={100 if io else 200}",
+            timeout,
+        ).get("data")
+        or []
+    )
+
+
+MAX_IO_CHARS = 20_000
+
+
+def _clip(value: Any) -> Any:
+    """Inputs and outputs as the UI shows them: parsed when JSON, cut when very long."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return value if len(value) <= MAX_IO_CHARS else value[:MAX_IO_CHARS] + "… [coupé]"
+    text = json.dumps(value, default=str, ensure_ascii=False)
+    return value if len(text) <= MAX_IO_CHARS else text[:MAX_IO_CHARS] + "… [coupé]"
+
+
+def observation_detail(run: Run, o: dict) -> dict:
+    if run.trace_id and o.get("traceId") not in (None, run.trace_id):
+        raise LookupError("observation of another run")
+    url = run.langfuse_trace_url or ""
+    return {
+        "id": o["id"], "name": o.get("name") or "", "type": (o.get("type") or "SPAN").lower(),
+        "input": _clip(o.get("input")), "output": _clip(o.get("output")),
+        "metadata": o.get("metadata"), "model": o.get("model") or o.get("providedModelName"),
+        "level": o.get("level"), "status_message": o.get("statusMessage"),
+        "started_at": o.get("startTime"), "ended_at": o.get("endTime"),
+        "langfuse_url": f"{url}?observation={o['id']}" if url else "", "source": "langfuse",
+    }  # fmt: skip
+
+
+def timeline_detail(run: Run, node_id: str) -> dict:
+    """Detail of a node that is not a Langfuse observation: the run itself or a timeline step."""
+    url = run.langfuse_trace_url or ""
+    base = {
+        "id": node_id, "type": "span", "input": None, "metadata": None, "model": None,
+        "level": None, "status_message": run.error, "langfuse_url": url, "source": "timeline",
+    }  # fmt: skip
+    for i, s in enumerate(run.timeline):
+        if node_id == f"step_{i}_{s.step}":
+            report = run.supervisor if s.agent == "supervisor" else None
+            if s.agent.startswith("state_agent_"):
+                report = run.states.get(s.agent.removeprefix("state_agent_"))
+            return {
+                **base, "name": s.step, "input": {"agent": s.agent, "as_of": str(run.as_of)},
+                "output": report.model_dump(mode="json") if report else s.summary,
+                "model": s.model or None, "started_at": s.started_at, "ended_at": None,
+                "langfuse_url": s.langfuse_url or url,
+            }  # fmt: skip
+    if node_id != "root":
+        raise LookupError(node_id)
+    return {
+        **base, "name": f"run {run.run_id}", "started_at": run.created_at, "ended_at": None,
+        "input": {"as_of": str(run.as_of), "states": list(run.states)},
+        "output": {"status": run.status, "actions": len(run.actions), "alerts": len(run.alerts)},
+    }  # fmt: skip
 
 
 def langfuse_trace(run: Run, observations: list[dict]) -> dict:
@@ -221,7 +285,11 @@ def langfuse_trace(run: Run, observations: list[dict]) -> dict:
     def agent_of(o: dict) -> str | None:
         while o:
             if o.get("type") == "AGENT":
-                return o.get("name")
+                name = o.get("name") or ""
+                # The engine's span is `state_TX`; actions and the timeline say `state_agent_TX`.
+                if name.startswith("state_") and not name.startswith("state_agent_"):
+                    return f"state_agent_{name[len('state_') :]}"
+                return name
             o = by_id.get(o.get("parentObservationId"))
         return None
 

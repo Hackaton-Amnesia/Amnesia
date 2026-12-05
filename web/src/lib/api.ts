@@ -349,3 +349,40 @@ export function putAgentInstructions(agent: string, text: string, by: string): P
         body: JSON.stringify({ text, by }),
       });
 }
+
+// --- Orchestrateur : questions en lecture seule sur une exécution ---
+
+export interface OrchestratorTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface OrchestratorStep {
+  tool: string;
+  arguments: string;
+  ok: boolean;
+}
+
+export interface OrchestratorReply {
+  reply: string;
+  steps: OrchestratorStep[];
+  model: string;
+  tokens_in: number;
+  tokens_out: number;
+  cost_usd: number | null;
+  duration_ms: number;
+}
+
+/**
+ * POST /runs/{id}/chat {message, history, by} → réponse de l'orchestrateur (lecture seule).
+ * Pas de mock : en mode mock l'écran dit qu'il faut l'API et n'appelle rien.
+ */
+export function chatWithOrchestrator(
+  runId: string,
+  message: string,
+  history: OrchestratorTurn[],
+  by = 'responsable',
+): Promise<OrchestratorReply> {
+  if (IS_MOCK) return Promise.reject(new ApiError(0, 'L’orchestrateur a besoin de l’API (NEXT_PUBLIC_API_URL).'));
+  return request<OrchestratorReply>(`/runs/${enc(runId)}/chat`, json({ message, history, by }));
+}

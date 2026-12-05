@@ -23,6 +23,27 @@ Dans `web/` : `NEXT_PUBLIC_API_URL=http://localhost:8000`.
 
 Le schéma exact de chaque réponse est dans `/docs` et dans `src/hack/api/models.py`.
 
+## Impact et ratés (`impact`, `backtest.misses`)
+
+Deux blocs de `GET /runs/{run_id}`, calculés sans appel au modèle (`src/hack/api/impact.py`), sur les deux moteurs.
+
+`impact` — ce que les actions approuvées couvrent parmi les alertes de rupture du run :
+
+| Champ | Sens |
+|---|---|
+| `needs_total` | nombre d'alertes de rupture (`alerts`) |
+| `needs_covered` | alertes dont le (magasin, produit) est la cible d'une action approuvée (`executed_sandbox`) avec une quantité > 0. Cible : `to_store` d'un transfert, `store_id` d'une commande |
+| `needs_pending`, `needs_rejected` | même règle pour les actions en attente ou refusées (une alerte compte une fois, au meilleur statut) |
+| `needs_uncovered` | aucune action, ou seulement une approbation à 0 unité |
+| `units_secured` | somme des `qty_decided` approuvées (transferts et commandes ; `briefing` exclu) |
+| `units_at_stake_median`, `units_at_stake_q90` | somme des `qty_median` et des `max(qty_q90, qty_median)`, tous statuts |
+| `revenue_protected_usd`, `prices_known` | `units_secured` valorisé au dernier prix connu par (magasin, produit) dans `hackathon.m5_prices` (fichier de prix Kaggle M5). `null` et `false` en mode factice ou si la requête échoue : aucun prix inventé |
+| `summary` | une phrase en français, prête à afficher |
+
+Le stock reste **simulé** : ces unités et ces dollars mesurent les décisions sur ce stock simulé.
+
+`backtest.misses` — où Timestral fait pire que la référence saisonnière naïve, série par série (table `backtests`) : `n_worse_than_naive`, `share_worse_than_naive` (part des séries comparables), `worst` (au plus 5 : `series_id`, `mase`, `naive_mase`, plus gros écart d'abord). `null` en mode factice et quand il n'y a pas de backtest.
+
 ## Le cycle d'une exécution
 
 `forecasting → state_planning → awaiting_state_approval → supervising → awaiting_supervisor_approval → done`
@@ -76,6 +97,22 @@ Sur le moteur réel, tant que la chaîne de prévision n'est pas branchée : **s
 **Relance d'un agent sur le moteur réel** : pas disponible. `hack.llm.chat` prend son modèle dans `MISTRAL_LARGE_MODEL` pour tout le processus ; choisir un modèle par appel demande d'y ajouter un paramètre.
 
 **Contrôle d'étape** : une décision sur une action qui n'est pas à l'étape en cours renvoie `409`.
+
+## Parler à l'orchestrateur
+
+```bash
+curl -X POST localhost:8000/runs/<run_id>/chat -H 'content-type: application/json' \
+  -d '{"message": "Où en est le Texas ?", "history": [], "by": "Maria"}'
+```
+
+Réponse : `{reply, steps[], model, tokens_in, tokens_out, cost_usd, duration_ms}`. `steps` liste les outils que l'orchestrateur a lus pour répondre.
+
+- Il répond par Mistral (clé `MISTRAL_API_KEY`), avec huit outils **en lecture seule** sur l'exécution : état, alertes, actions, appels d'agents, stock par magasin, rayons, produits, prévision d'un produit.
+- **Il ne décide rien** : il n'a aucun outil pour approuver, modifier ou refuser. Les décisions restent sur `POST /actions/{id}/decision`.
+- `history` : les tours précédents (`{role: "user" | "assistant", content}`), les 8 derniers sont gardés.
+- Chaque question est tracée dans Langfuse sous la trace de l'exécution (étape `chat`), avec ses tokens et son coût.
+- `HACK_CHAT_MODEL` choisit le modèle de la conversation. Mesuré le 5 décembre : `mistral-small-latest` répond en 3 s pour 0,001 $ ; `mistral-large-4` réfléchit d'abord et répond en 20 s pour 0,015 $.
+- Erreurs : `404` exécution inconnue, `422` message vide, `503` clé Mistral absente, `502` l'agent n'a pas abouti.
 
 ## Le moteur réel
 

@@ -106,7 +106,7 @@ def test_unknown_stock_is_flagged_not_invented(client):
 def test_langfuse_observations_become_a_tree_with_agents_and_costs(client):
     run = engine().get_run("demo")
     obs = [
-        {"id": "a", "type": "AGENT", "name": "state_agent_TX", "startTime": "2026-12-05T12:00:00.000Z",
+        {"id": "a", "type": "AGENT", "name": "state_TX", "startTime": "2026-12-05T12:00:00.000Z",
          "endTime": "2026-12-05T12:00:05.000Z"},
         {"id": "g", "type": "GENERATION", "name": "mistral.chat", "parentObservationId": "a",
          "startTime": "2026-12-05T12:00:01.000Z", "endTime": "2026-12-05T12:00:03.500Z",
@@ -122,6 +122,6 @@ def test_langfuse_observations_become_a_tree_with_agents_and_costs(client):
         "state_agent_TX",
         2500,
     )
-    assert by_id["g"]["cost_usd"] == pytest.approx((1000 * 1.36 + 100 * 4.18) / 1e6, abs=1e-6)
+    assert by_id["g"]["cost_usd"] == pytest.approx((1000 * 0.70 + 100 * 2.10) / 1e6, abs=1e-6)
     assert (by_id["t"]["type"], by_id["t"]["status"]) == ("tool", "error")
     assert by_id["t"]["langfuse_url"].endswith("?observation=t")

@@ -81,14 +81,19 @@ class AgentResult:
     messages: list[dict] = field(default_factory=list)
 
 
-def mistral_llm(agent: str, run_id: str, temperature: float = 0.2) -> LLM:
+def mistral_llm(agent: str, run_id: str, temperature: float = 0.2, model: str | None = None) -> LLM:
     """Default LLM: Mistral through hack.llm.chat. Model = MISTRAL_LARGE_MODEL in .env."""
     from hack.config import settings
     from hack.llm import chat
 
     def call(messages: list[dict], tools: list[dict]) -> LLMReply:
         out = chat(
-            messages, agent=agent, run_id=run_id, tools=tools or None, temperature=temperature
+            messages,
+            agent=agent,
+            run_id=run_id,
+            tools=tools or None,
+            temperature=temperature,
+            model=model,
         )
         raw = out["raw"]
         calls = [
@@ -124,6 +129,7 @@ def run_agent(
     max_steps: int = 8,
     max_total_tokens: int = 60_000,
     temperature: float = 0.2,
+    model: str | None = None,
     llm: LLM | None = None,
 ) -> AgentResult:
     """Run one agent to completion.
@@ -134,7 +140,7 @@ def run_agent(
     - max_steps: maximum number of model calls. max_total_tokens: hard budget for this agent.
     A tool that raises does not crash the run: the error goes back to the model.
     """
-    llm = llm or mistral_llm(name, run_id, temperature)
+    llm = llm or mistral_llm(name, run_id, temperature, model)
     by_name = {t.name: t for t in tools}
     if FINAL_TOOL in by_name:
         raise ValueError(f"'{FINAL_TOOL}' is reserved by the harness")

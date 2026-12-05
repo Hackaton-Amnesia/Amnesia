@@ -312,7 +312,9 @@ function StageHint({ run }: { run: Run }) {
       break;
     case 'failed':
       icon = <TriangleAlertIcon className="size-4 shrink-0" />;
-      text = 'L’exécution a échoué côté serveur. Relancez une exécution ou consultez la trace.';
+      text = run.error
+        ? `L’exécution a échoué côté serveur : ${run.error}`
+        : 'L’exécution a échoué côté serveur. Relancez une exécution ou consultez la trace.';
       tone = 'bg-unreliable/10 text-unreliable';
       break;
   }

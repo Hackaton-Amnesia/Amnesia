@@ -168,6 +168,11 @@ export const AGENT_MODELS: AgentModel[] = ['mistral-small-latest', 'mistral-larg
 /** Statuses during which the backend is working and the UI should poll. */
 export const ACTIVE_RUN_STATUSES: RunStatus[] = ['forecasting', 'state_planning', 'supervising'];
 
+/** Arrêts humains (`awaiting_*`) : on interroge plus lentement, pour voir une décision prise ailleurs. */
+export function isAwaitingHuman(status: RunStatus): boolean {
+  return status.startsWith('awaiting');
+}
+
 /** Default human signature sent with decisions. */
 export const DEFAULT_DECIDER = 'responsable';
 

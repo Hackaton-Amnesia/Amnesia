@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any, Protocol
 
+from hack.api.impact import misses_from_rows
 from hack.api.kpis import NoKpis
 from hack.api.mock import NEEDS, STORES, TRANSFERS, _alert, _fake_forecast
 from hack.api.models import Alert, BacktestSummary, Forecast, Need, StateReport, SupervisorReport
@@ -154,16 +155,33 @@ def read_backtest(run_id: str) -> BacktestSummary | None:
     )
     if not r[0]:
         return None
+    # Par série : MASE Timestral contre MASE naïf saisonnier, pour lister les ratés.
+    per_series = (
+        db.client()
+        .query(
+            f"SELECT series_id, avgIf(mase, model_name != 'seasonal_naive'), "
+            f"avgIf(mase, model_name = 'seasonal_naive') "
+            f"FROM {db.T}.backtests WHERE run_id = {{r:String}} AND isFinite(mase) "
+            f"GROUP BY series_id",
+            parameters={"r": run_id},
+        )
+        .result_rows
+    )
     return BacktestSummary(
         n_series=int(r[0]), mase=round(r[1], 4), wql=round(r[2], 4), coverage_80=round(r[3], 4),
         naive_mase=round(r[4], 4) if r[4] == r[4] else 1.0, horizon_days=int(r[5]),
+        misses=misses_from_rows(per_series),
     )  # fmt: skip
 
 
 def real_state(run_id: str, state: str, as_of: date, store: Store) -> StateReport:
     from hack import agents
 
-    return StateReport.model_validate(_plain(agents.run_state(run_id, state)))
+    raw = dict(_plain(agents.run_state(run_id, state)))
+    # The agent's alerts are a short form (store, item, days, reliability). The engine already
+    # holds the complete alerts read from `signals` and attaches them to the report itself.
+    raw["alerts"] = []
+    return StateReport.model_validate(raw)
 
 
 def real_supervisor(run_id: str, states: list[str], store: Store) -> SupervisorReport:
