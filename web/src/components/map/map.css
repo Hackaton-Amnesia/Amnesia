@@ -120,7 +120,7 @@
   display: none;
 }
 .leaflet-tooltip.carte-hover {
-  max-width: 340px;
+  max-width: 280px;
   white-space: normal;
   border: 1px solid var(--border, #e3e3de);
   box-shadow: 0 4px 16px rgb(16 16 19 / 10%);
