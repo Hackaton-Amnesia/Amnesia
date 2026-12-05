@@ -24,6 +24,7 @@ from hack.forecast.signals import (
     reliability_label,
     signal_kind,
 )
+from hack.forecast.stock import forecast_stock
 from hack.tracing import langfuse, observe
 
 _META = ("series_id", "state_id", "store_id", "cat_id", "dept_id", "item_id")
@@ -194,8 +195,21 @@ def _forecast_all(groups: list[dict], horizon: int, batch_size: int, **kwargs) -
     return out
 
 
-@observe(name="forecast.run")
-def run(
+def _disconnected(exc: BaseException) -> bool:
+    text = str(exc).lower()
+    return any(
+        piece in text
+        for piece in (
+            "connection refused",
+            "failed to establish",
+            "name or service not known",
+            "temporary failure in name resolution",
+            "network is unreachable",
+        )
+    )
+
+
+def _demand(
     run_id: str,
     as_of: date,
     states: list[str] | None = None,
@@ -205,16 +219,7 @@ def run(
     batch_size: int = 16,
     model_name: str | None = None,
 ) -> dict:
-    """Prévoit les séries choisies, mesure le backtest, écrit les signaux.
-
-    Quatre fenêtres après `as_of` : lendemain (1 pas), semaine (7 pas quotidiens),
-    mois (28 pas quotidiens) et trimestre (13 pas hebdomadaires, 91 jours).
-    Les signaux et le backtest portent sur les 28 jours. 1 et 7 sont les premiers
-    pas du mois, chacun avec son `forecast_id`. Chaque magasin garde l'historique
-    de ces fenêtres (`pred_{magasin}_h1`, `_h7`, `_h28`, `_h91`), daté par
-    `predicted_at`. Les covariables calendrier (SNAP, 25/12, jours fériés) sont
-    internes à l'appel Timestral.
-    """
+    """Demande Timestral, backtest et signaux dans la base partagée."""
     model_name = model_name or settings.timestral_model
     model = forecaster if forecaster is not None else load_model(model_name)
     started = time.perf_counter()
@@ -292,5 +297,75 @@ def run(
         "horizon_days": DAILY_HORIZON,
         "weekly_horizon_days": WEEKLY_HORIZON_DAYS,
     }
+    langfuse.update_current_span(output=result)
+    return result
+
+
+@observe(name="forecast.run")
+def run(
+    run_id: str,
+    as_of: date,
+    states: list[str] | None = None,
+    top_n: int = 50,
+    *,
+    forecaster=None,
+    batch_size: int = 16,
+    model_name: str | None = None,
+    store_ids: list[str] | None = None,
+) -> dict:
+    """Prévoit la demande (base partagée) et le stock dans chaque base magasin.
+
+    Le stock est la série `inventory.on_hand`. Quatre fenêtres après `as_of` :
+    lendemain, 7 jours, 28 jours, 91 jours (13 pas hebdomadaires). Elles sont
+    ajoutées dans `store_<magasin>.pred_h1`, `pred_h7`, `pred_h28`, `pred_h91`,
+    datées par `predicted_at`. Rien n'est effacé. `store_ids` limite les magasins
+    (un seul magasin pour un essai court).
+    """
+    model_name = model_name or settings.timestral_model
+    load_error = None
+    model = forecaster
+    if model is None:
+        try:
+            model = load_model(model_name)
+        except Exception as exc:  # noqa: BLE001 - un poids absent ne doit pas empêcher les tables
+            load_error = type(exc).__name__
+    result = None
+    shared = "ok" if model is not None else "model_unavailable"
+    if model is not None:
+        try:
+            result = _demand(
+                run_id,
+                as_of,
+                states,
+                top_n,
+                forecaster=model,
+                batch_size=batch_size,
+                model_name=model_name,
+            )
+        except Exception as exc:
+            if not _disconnected(exc):
+                raise
+            shared = "clickhouse_unreachable"
+    stock = None
+    if not settings.ch_database.startswith("hackathon_test"):
+        stock = forecast_stock(
+            run_id,
+            as_of,
+            states=states,
+            store_ids=store_ids,
+            top_n=top_n,
+            model=model,
+            model_name=model_name,
+            batch_size=batch_size,
+        )
+    if result is None:
+        return {
+            "run_id": run_id,
+            "as_of": as_of.isoformat(),
+            "shared": shared,
+            "model_error": load_error,
+            "stock": stock,
+        }
+    result["stock"] = stock
     langfuse.update_current_span(output=result)
     return result

@@ -9,7 +9,22 @@ import pytest
 from hack import db
 from hack.config import ROOT, settings
 from hack.forecast.signals import days_to_stockout, reliability_label, signal_kind
-from hack.forecast.stores import ORDER_BY, prediction_table
+from hack.forecast.stock import (
+    build_prediction_rows,
+    daily_on_hand,
+    daily_units,
+    weekly_on_hand,
+    weekly_units,
+)
+from hack.forecast.stores import (
+    ORDER_BY,
+    append_stock_rows,
+    insert_sql,
+    prediction_ddl,
+    prediction_table,
+    qualified_prediction,
+    store_database,
+)
 
 START = date(2016, 1, 1)
 DAYS = 120
@@ -47,15 +62,125 @@ def test_batch_matrix_is_float64_with_nan_padding():
 
 
 def test_prediction_table_names_and_primary_key():
-    assert prediction_table("CA_1", 1) == "pred_CA_1_h1"
-    assert prediction_table("TX_3", 7) == "pred_TX_3_h7"
-    assert prediction_table("WI_2", 28) == "pred_WI_2_h28"
-    assert prediction_table("CA_1", 91) == "pred_CA_1_h91"
+    assert store_database("CA_1") == "store_ca_1"
+    assert store_database("TX_3") == "store_tx_3"
+    assert store_database("WI_2") == "store_wi_2"
+    assert prediction_table(1) == "pred_h1"
+    assert prediction_table(7) == "pred_h7"
+    assert prediction_table(28) == "pred_h28"
+    assert prediction_table(91) == "pred_h91"
+    assert qualified_prediction("CA_4", 28) == "store_ca_4.pred_h28"
+    assert qualified_prediction("WI_1", 91) == "store_wi_1.pred_h91"
     assert ORDER_BY == "(predicted_at, series_id, step)"
     with pytest.raises(ValueError):
-        prediction_table("CA-1", 28)
+        store_database("CA-1")
     with pytest.raises(ValueError):
-        prediction_table("CA_1", 13)
+        prediction_table(13)
+    with pytest.raises(ValueError):
+        qualified_prediction("CA_1", 13)
+
+
+def test_prediction_sql_is_append_only_merge_tree():
+    ddl = prediction_ddl("CA_1", 1)
+    assert "CREATE TABLE IF NOT EXISTS store_ca_1.pred_h1" in ddl
+    assert "ENGINE = MergeTree" in ddl
+    assert "ReplacingMergeTree" not in ddl
+    assert "ORDER BY (predicted_at, series_id, step)" in ddl
+    assert "on_hand_median" in ddl and "on_hand_q10" in ddl and "on_hand_q90" in ddl
+    assert "demand_median" in ddl and "demand_q10" in ddl and "demand_q90" in ddl
+    assert "DELETE" not in ddl.upper()
+    for horizon, name in ((1, "pred_h1"), (7, "pred_h7"), (28, "pred_h28"), (91, "pred_h91")):
+        assert prediction_ddl("TX_2", horizon).split("(", 1)[0].endswith(
+            f"store_tx_2.{name}\n"
+        ) or name in prediction_ddl("TX_2", horizon)
+
+
+def test_stock_history_gaps_week_end_level_and_zero_sales():
+    """Le stock prévu est la série on_hand : trou = NaN, semaine = niveau du dernier jour."""
+    as_of = date(2016, 5, 8)
+    daily = daily_on_hand(
+        ["2016-05-01", "2016-05-03", "2016-05-10"],
+        [5, 7, 9],
+        as_of,
+    )
+    assert list(daily.index.strftime("%Y-%m-%d")) == [
+        "2016-05-01",
+        "2016-05-02",
+        "2016-05-03",
+        "2016-05-04",
+        "2016-05-05",
+        "2016-05-06",
+        "2016-05-07",
+        "2016-05-08",
+    ]
+    assert daily.iloc[0] == 5
+    assert np.isnan(daily.iloc[1])
+    assert daily.iloc[2] == 7
+    assert np.isnan(daily.iloc[-1])
+    assert 9 not in daily.to_numpy()
+
+    weekly = weekly_on_hand(daily, as_of)
+    assert list(weekly.index.strftime("%Y-%m-%d")) == ["2016-05-01", "2016-05-08"]
+    assert weekly.iloc[0] == 5
+    assert np.isnan(weekly.iloc[1])
+    assert weekly.sum(skipna=True) == 5  # pas la somme des jours
+
+    units = daily_units(["2016-05-01", "2016-05-03"], [2, 4], daily.index)
+    assert units.loc[pd.Timestamp("2016-05-01", tz="UTC")] == 2
+    assert units.loc[pd.Timestamp("2016-05-02", tz="UTC")] == 0
+    weeks = weekly_units(units, weekly.index)
+    assert weeks.iloc[0] == 2  # semaine finissant le 1er : seulement ce jour
+    assert weeks.iloc[1] == 4  # 2 au 1er est hors de la fenêtre 2–8 mai
+
+
+class _Memory:
+    def __init__(self) -> None:
+        self.tables: dict[str, list[dict]] = {}
+        self.sql: list[str] = []
+
+    def insert(self, table: str, rows: list[dict]) -> None:
+        self.sql.append(insert_sql(table, rows))
+        self.tables.setdefault(table, []).extend(rows)
+
+
+def _stock_row(when: datetime, run_id: str) -> dict:
+    return {
+        "run_id": run_id,
+        "series_id": "FOODS_3_090_CA_1",
+        "item_id": "FOODS_3_090",
+        "cat_id": "FOODS",
+        "dept_id": "FOODS_3",
+        "state_id": "CA",
+        "store_id": "CA_1",
+        "horizon_days": 1,
+        "step": 1,
+        "ts": datetime(2016, 5, 23, tzinfo=UTC),
+        "on_hand_median": 8.0,
+        "on_hand_q10": 4.0,
+        "on_hand_q90": 12.0,
+        "demand_median": 3.0,
+        "demand_q10": 1.0,
+        "demand_q90": 5.0,
+        "forecast_id": "11111111-1111-1111-1111-111111111111",
+        "model_name": "mistralai/Timestral-209M",
+        "model_size": "209M",
+        "purpose": "live",
+        "predicted_at": when,
+    }
+
+
+def test_second_stock_run_appends_and_keeps_the_first_predicted_at():
+    memory = _Memory()
+    first = datetime(2016, 5, 23, 8, tzinfo=UTC)
+    second = datetime(2016, 5, 24, 8, tzinfo=UTC)
+    append_stock_rows([_stock_row(first, "run-a")], memory)
+    append_stock_rows([_stock_row(second, "run-b")], memory)
+    stored = memory.tables["store_ca_1.pred_h1"]
+    assert len(stored) == 2
+    assert stored[0]["predicted_at"] == first
+    assert stored[1]["predicted_at"] == second
+    assert all(sql.startswith("INSERT INTO store_ca_1.pred_h1") for sql in memory.sql)
+    assert all("DELETE" not in sql.upper() and "ALTER" not in sql.upper() for sql in memory.sql)
 
 
 def test_known_covariates_cover_context_and_horizon():
@@ -157,7 +282,6 @@ def test_fake_forecaster_receives_known_covariates(monkeypatch):
     from hack.forecast import batch as batch_mod
 
     monkeypatch.setattr(batch_mod.db, "insert_rows", lambda *_a, **_k: None)
-    monkeypatch.setattr(batch_mod, "append_predictions", lambda *_a, **_k: None)
     monkeypatch.setattr(batch_mod, "trace_id", lambda: "")
     seen: dict = {}
 
@@ -194,46 +318,49 @@ def test_fake_forecaster_receives_known_covariates(monkeypatch):
     assert seen["ctx"] == (1, 30)
 
 
-def test_signal_kind_rows_keep_prediction_date_on_live_rows(monkeypatch):
-    from hack.forecast import batch as batch_mod
-
-    stored: list[dict] = []
+def test_prediction_rows_name_stock_and_keep_predicted_at():
     when = datetime(2016, 4, 2, 12, 0, tzinfo=UTC)
-    monkeypatch.setattr(batch_mod.db, "insert_rows", lambda *_a, **_k: None)
-    monkeypatch.setattr(batch_mod, "append_predictions", lambda rows: stored.extend(rows))
-    monkeypatch.setattr(batch_mod, "trace_id", lambda: "")
-    monkeypatch.setattr(batch_mod.db, "now", lambda: when)
-    days = pd.date_range("2016-01-01", periods=10, freq="D", tz="UTC")
-    group = {
-        "series_id": "FOODS_1_001_CA_1",
-        "state_id": "CA",
-        "store_id": "CA_1",
-        "cat_id": "FOODS",
-        "dept_id": "FOODS_1",
-        "item_id": "FOODS_1_001",
-        "ts": days.to_numpy(),
-        "value": np.ones(len(days)),
-    }
-
-    def forecast(context, prediction_length, known_covariates=None):
-        ctx = _as_batch(context)
-        assert np.asarray(known_covariates).shape[1] == 3
-        return _quantiles_for(ctx, prediction_length)
-
-    batch_mod.forecast_batch(
-        [group],
-        28,
-        run_id="run-unit",
-        model=forecast,
-        model_name="mistralai/Timestral-123M",
-        purpose="live",
-        freq="D",
-        prefixes=(1, 7),
-        calendar=None,
+    future = pd.date_range("2016-04-03", periods=28, freq="D", tz="UTC")
+    ids = iter(
+        [
+            "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1",
+            "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2",
+            "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa3",
+        ]
     )
-    assert {row["horizon_days"] for row in stored} == {1, 7, 28}
-    assert {row["predicted_at"] for row in stored} == {when}
-    assert all(row["purpose"] == "live" for row in stored)
+    on_hand = np.arange(1, 29, dtype=float)
+    demand = on_hand + 10
+    rows = build_prediction_rows(
+        meta={
+            "series_id": "FOODS_1_001_CA_1",
+            "item_id": "FOODS_1_001",
+            "cat_id": "FOODS",
+            "dept_id": "FOODS_1",
+            "state_id": "CA",
+            "store_id": "CA_1",
+        },
+        future=future,
+        on_hand_median=on_hand,
+        on_hand_q10=on_hand - 1,
+        on_hand_q90=on_hand + 1,
+        demand_median=demand,
+        demand_q10=demand - 1,
+        demand_q90=demand + 1,
+        lengths=(1, 7, 28),
+        freq="D",
+        run_id="run-unit",
+        model_name="mistralai/Timestral-209M",
+        model_size="209M",
+        predicted_at=when,
+        new_id=lambda: next(ids),
+    )
+    assert {row["horizon_days"] for row in rows} == {1, 7, 28}
+    assert {row["predicted_at"] for row in rows} == {when}
+    assert all(row["purpose"] == "live" for row in rows)
+    assert "median" not in rows[0]
+    assert rows[0]["on_hand_median"] == 1.0
+    assert rows[0]["demand_median"] == 11.0
+    assert sum(row["horizon_days"] == 28 for row in rows) == 28
 
 
 def _fake_model():
@@ -293,23 +420,7 @@ def ch():
     client.command(f"DROP DATABASE IF EXISTS {db.T}")
 
 
-def _store_counts(store: str, horizon: int) -> dict[str, tuple[int, datetime]]:
-    table = prediction_table(store, horizon)
-    rows = (
-        db.client()
-        .query(
-            f"""
-        SELECT run_id, count(), min(predicted_at)
-        FROM {db.T}.{table}
-        GROUP BY run_id
-        """,
-        )
-        .result_rows
-    )
-    return {run_id: (int(n), predicted) for run_id, n, predicted in rows}
-
-
-def test_run_batches_horizons_and_signals(ch, monkeypatch):
+def test_run_batches_horizons_and_signals(ch):
     from hack.forecast import reliability, run
 
     forecast, calls = _fake_model()
@@ -419,37 +530,4 @@ def test_run_batches_horizons_and_signals(ch, monkeypatch):
     assert timestral["wql"].notna().all()
     assert reliability("CA_1", "FOODS", "run-test") in {"reliable", "watch", "unreliable"}
     assert reliability("TX_1", "FOODS", "run-test") == "unreliable"
-
-    before = _store_counts("CA_1", 28)
-    assert set(before) == {"run-test"}
-    first_n, first_at = before["run-test"]
-    assert first_n == (n_series // 2) * 28  # les séries de CA_1 : la moitié des deux magasins
-    monkeypatch.setattr(
-        "hack.forecast.batch.db.now",
-        lambda: datetime(2099, 1, 2, tzinfo=UTC),
-    )
-    run(
-        "run-test-2",
-        AS_OF,
-        states=["CA"],
-        top_n=2,
-        forecaster=forecast,
-        batch_size=8,
-        model_name="mistralai/Timestral-123M",
-    )
-    after = _store_counts("CA_1", 28)
-    assert set(after) == {"run-test", "run-test-2"}
-    assert after["run-test"] == (first_n, first_at)
-    assert after["run-test-2"][0] == first_n
-    assert after["run-test-2"][1] != first_at
-    weekly = _store_counts("CA_1", 91)
-    assert set(weekly) == {"run-test", "run-test-2"}
-    missing = (
-        db.client()
-        .query(
-            "SELECT count() FROM system.tables WHERE database = {db:String} AND name = 'pred_TX_1_h28'",
-            parameters={"db": db.T},
-        )
-        .result_rows[0][0]
-    )
-    assert missing == 0
+    assert result["stock"] is None

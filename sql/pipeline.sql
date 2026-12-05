@@ -1,23 +1,20 @@
--- Lot forecast : signaux, et historique des prévisions par magasin.
+-- Lot forecast : signaux dans {db}, prévisions de stock dans la base de chaque magasin.
 -- Appliqué par `hack.forecast.init_schema()` (après sql/schema.sql) pour `signals`.
 -- Les chaînes {db} sont remplacées par le nom de la base (CH_DATABASE).
 --
--- Historique par magasin et par horizon (append-only, créé à la volée) :
---   {db}.pred_{store_id}_h{horizon}
---   store_id ne contient que [A-Za-z0-9_] (ex. CA_1, TX_3, WI_2).
---   horizon vaut 1, 7, 28 ou 91 jours :
---     pred_CA_1_h1   lendemain (1 pas quotidien)
---     pred_CA_1_h7   semaine (7 pas quotidiens)
---     pred_CA_1_h28  mois (28 pas quotidiens)
---     pred_CA_1_h91  trimestre (13 pas de 7 jours)
--- Chaque exécution AJOUTE des lignes. Rien n'est effacé.
--- Clé primaire ClickHouse = ORDER BY (predicted_at, series_id, step).
--- `predicted_at` est l'instant de la prévision, le même que `forecasts.made_at`.
--- Colonnes : run_id, series_id, item_id, cat_id, dept_id, state_id, store_id,
--- horizon_days, step, ts, median, q10, q90, forecast_id, model_name, model_size,
--- purpose ('live'), predicted_at, updated_at.
--- ENGINE = MergeTree
--- ORDER BY (predicted_at, series_id, step)
+-- Stock (append-only, une table par horizon, DANS la base du magasin) :
+--   store_ca_1.pred_h1    lendemain (1 pas quotidien)
+--   store_ca_1.pred_h7    semaine (7 pas quotidiens)
+--   store_ca_1.pred_h28   mois (28 pas quotidiens)
+--   store_ca_1.pred_h91   trimestre (13 pas de 7 jours)
+-- Même chose pour store_ca_2..4, store_tx_1..3, store_wi_1..3.
+-- Créées par `ensure_prediction_tables` (CREATE TABLE IF NOT EXISTS).
+-- Chaque exécution AJOUTE des lignes. Rien n'est effacé. ENGINE = MergeTree.
+-- ORDER BY (predicted_at, series_id, step).
+-- `on_hand_median/q10/q90` = quantiles de stock. `demand_median/q10/q90` = quantiles
+-- de ventes. `predicted_at` est l'instant de la prévision.
+-- Les anciennes tables {db}.pred_{magasin}_h* ne sont plus alimentées et ne sont pas
+-- supprimées.
 --
 -- L'audit partagé reste `forecasts` (un forecast_id par série et par horizon,
 -- une ligne par pas) pour que l'API groupe les longueurs 28 et 13.
