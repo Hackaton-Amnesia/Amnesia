@@ -178,7 +178,7 @@ def run_supervisor(run_id: str) -> dict:
         med = -n["gap_median"] - sum(_sent(t, "qty_median") for t in moved)
         q90 = -n["gap_q90"] - sum(_sent(t, "qty_q90") for t in moved)
         if med > 0:
-            moved_q90 = sum(t["qty_q90"] for t in moved)
+            moved_q90 = sum(_sent(t, "qty_q90") for t in moved)  # what the human signed off
             remaining[(n["store_id"], n["item_id"])] = (n, med, max(q90, med), moved_q90)
     reports = [
         r["output"]
