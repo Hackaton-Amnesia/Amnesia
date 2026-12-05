@@ -13,7 +13,7 @@ import importlib
 import logging
 import os
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Protocol
 
 from hack.api.impact import misses_from_rows
@@ -126,6 +126,7 @@ def real_forecast(run_id: str, as_of: date, states: list[str]) -> ForecastOutcom
     data.build_inventory(as_of)
     # HACK_TOP_N: products per store and category. Lower it for a quick run on a laptop CPU.
     top_n = int(os.getenv("HACK_TOP_N", "50"))
+    started = datetime.now(UTC) - timedelta(seconds=5)
     out = forecast.run(run_id, as_of, states=states, top_n=top_n)
     rows = db.client().query(
         f"SELECT state_id, store_id, cat_id, item_id, series_id, days_to_stockout, reliability "
@@ -134,7 +135,38 @@ def real_forecast(run_id: str, as_of: date, states: list[str]) -> ForecastOutcom
         parameters={"r": run_id},
     )
     alerts = [Alert(**dict(zip(rows.column_names, r, strict=True))) for r in rows.result_rows]
-    return ForecastOutcome(alerts=alerts, backtest=read_backtest(run_id), summary=_summary(out))
+    summary = _summary(out)
+    sql = _selection_sql(started)
+    if sql:  # "<SQL> — <note>": the shape the interface splits into a SQL panel (splitSql)
+        from hack.config import settings
+
+        call = f"appel Timestral : {settings.timestral_model}, top_n={top_n} par État et catégorie"
+        summary = f"{sql} — {summary}, {call}"
+    return ForecastOutcome(alerts=alerts, backtest=read_backtest(run_id), summary=summary)
+
+
+def _selection_sql(since: datetime) -> str:
+    """The series selection `data.select_series` really ran for this run, read back from
+    ClickHouse's query log (values included). Empty when the log has nothing or is not
+    readable (local server, missing grant): the summary then stays as before."""
+    from hack import db
+
+    try:
+        rows = (
+            db.client()
+            .query(
+                "SELECT query FROM clusterAllReplicas('default', system.query_log) "
+                "WHERE type = 'QueryFinish' AND event_time >= {since:DateTime} "
+                "AND position(query, {meta:String}) > 0 AND query LIKE '%BY state_id, cat_id%' "
+                "AND query NOT LIKE '%query_log%' ORDER BY event_time LIMIT 1",
+                parameters={"since": since.replace(tzinfo=None), "meta": f"{db.T}.series_meta"},
+            )
+            .result_rows
+        )
+    except Exception as err:  # noqa: BLE001 - the SQL text is a display bonus, never a failure
+        log.warning("selection SQL not found in query_log: %s", err)
+        return ""
+    return " ".join(rows[0][0].split()).removesuffix(" FORMAT Native") if rows else ""
 
 
 def read_backtest(run_id: str) -> BacktestSummary | None:
