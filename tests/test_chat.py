@@ -96,6 +96,21 @@ def test_every_tool_returns_data_on_a_real_run_shape(eng):
         tools["store_departments"].call('{"store_id": "ZZ_9"}')
 
 
+def test_approved_means_a_human_said_yes(eng):
+    """A model asks for "approved": it must get the actions a human approved (executed_sandbox)."""
+    tools = {t.name: t for t in chat.build_tools(eng, "demo")}
+    yes = [
+        a
+        for a in tools["list_actions"].call("{}")
+        if a["status"] in ("approved", "executed_sandbox")
+    ]
+    assert any(a["status"] == "executed_sandbox" for a in yes)
+    assert tools["list_actions"].call('{"status": "approved"}') == yes
+    assert tools["list_actions"].call('{"status": "executed_sandbox"}') == yes
+    pending = tools["list_actions"].call('{"status": "pending"}')
+    assert all(a["status"] == "pending" for a in pending)
+
+
 def test_history_is_passed_and_bounded(eng):
     history = [
         chat.ChatTurn(role="user" if i % 2 == 0 else "assistant", content=f"tour {i}")

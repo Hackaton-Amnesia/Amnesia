@@ -42,6 +42,7 @@ pour couvrir 9 cas sur 10).
 - Réponds en français, en phrases courtes et claires, sans jargon. Va droit à la réponse."""
 
 MAX_HISTORY = 8
+APPROVED_WORDS = {"approved", "executed_sandbox", "executed", "approuvée", "approuvee"}
 MAX_TURN_CHARS = 1500
 
 
@@ -110,12 +111,15 @@ d'État et du superviseur, nombre d'actions par statut."""
         status: str = "", kind: str = "", state: str = "", item_id: str = ""
     ) -> list[dict]:
         """Transferts, commandes et notes proposés par les agents. Tous les filtres sont \
-facultatifs. status : pending (en attente), executed_sandbox (approuvée par un humain), rejected \
-(refusée), approved (note lue). kind : transfer, order, briefing. state : CA, TX, WI. item_id : \
-un produit, comme FOODS_3_090."""
+facultatifs. status : pending (en attente), approved (approuvée par un humain), rejected \
+(refusée). kind : transfer, order, briefing. state : CA, TX, WI. item_id : un produit, comme \
+FOODS_3_090. Dans le résultat, une action approuvée porte le statut executed_sandbox."""
+        # A model asks for "approved" when it means "a human said yes": that is executed_sandbox
+        # for a transfer or an order, and approved for a note. Accept both spellings.
+        wanted = {"approved", "executed_sandbox"} if status in APPROVED_WORDS else {status}
         out = []
         for a in run().actions:
-            if (status and a.status != status) or (kind and a.kind != kind):
+            if (status and a.status not in wanted) or (kind and a.kind != kind):
                 continue
             if (state and a.state_id != state) or (item_id and a.item_id != item_id):
                 continue
