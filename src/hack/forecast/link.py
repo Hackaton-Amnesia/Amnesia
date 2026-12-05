@@ -89,7 +89,12 @@ class CloudStore:
             except urllib.error.HTTPError as exc:
                 body = exc.read().decode()[:500]
                 raise RuntimeError(f"ClickHouse Cloud HTTP {exc.code}: {_redact(body)}") from None
-            except (urllib.error.URLError, RemoteDisconnected, TimeoutError, ConnectionError) as exc:
+            except (
+                urllib.error.URLError,
+                RemoteDisconnected,
+                TimeoutError,
+                ConnectionError,
+            ) as exc:
                 reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
                 last_error = _redact(str(reason))
                 if attempt == 2:
@@ -138,9 +143,8 @@ def _port_open(host: str, port: int, timeout: float = 1.0) -> bool:
 def _native_or_none() -> NativeStore | None:
     # `clickhouse_connect` retente longtemps quand le port est fermé. Un coup d'œil TCP
     # suffit pour basculer sur le cloud.
-    if settings.ch_secure or not _port_open(settings.ch_host, settings.ch_port):
-        if not settings.ch_secure:
-            return None
+    if not settings.ch_secure and not _port_open(settings.ch_host, settings.ch_port):
+        return None
     try:
         client = db.client()
         client.command("SELECT 1")
