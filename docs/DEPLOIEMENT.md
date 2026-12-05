@@ -4,7 +4,7 @@ Où tourne chaque morceau, et comment une fusion sur `main` arrive en ligne.
 
 | Morceau | Où | Adresse | Mise à jour |
 |---|---|---|---|
-| Interface (`web/`) | Vercel, offre gratuite (Hobby) | donnée par Vercel, voir le résumé du workflow `web` | automatique à chaque fusion sur `main` |
+| Interface (`web/`) | Vercel, offre gratuite (Hobby), projet `amnesia` | `https://amnesia-iota.vercel.app` | automatique à chaque fusion sur `main` |
 | API + Timestral (`src/hack/`) | machine avec GPU de Lucas, derrière son proxy HTTPS | `https://api.lucasnicolas.dev/amnesia` | à la main : Lucas lance `amnesia-deploy` |
 | ClickHouse, Langfuse, Mistral | services cloud | voir `.env` | — |
 

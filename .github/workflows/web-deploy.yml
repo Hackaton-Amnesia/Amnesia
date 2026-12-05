@@ -43,7 +43,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26 # la même que le projet Vercel
           cache: npm
           cache-dependency-path: web/package-lock.json
 
@@ -76,7 +76,9 @@ jobs:
 
       - name: Déployer
         run: |
-          url=$(vercel deploy --prebuilt ${{ env.TARGET == 'production' && '--prod' || '' }} --token="$VERCEL_TOKEN")
+          out=$(vercel deploy --prebuilt ${{ env.TARGET == 'production' && '--prod' || '' }} --token="$VERCEL_TOKEN")
+          # Hors terminal, la CLI répond en JSON ; sinon, par l'adresse seule.
+          if url=$(jq -er '.deployment | (.productionUrl // .url)' <<<"$out" 2>/dev/null); then :; else url="$out"; fi
           echo "Déployé ($TARGET) : $url"
           echo "### Interface déployée ($TARGET)" >> "$GITHUB_STEP_SUMMARY"
           echo "$url" >> "$GITHUB_STEP_SUMMARY"
