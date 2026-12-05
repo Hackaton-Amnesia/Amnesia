@@ -5,7 +5,6 @@ Où tourne chaque morceau, et comment une fusion sur `main` arrive en ligne.
 | Morceau | Où | Adresse | Mise à jour |
 |---|---|---|---|
 | **Interface (`web/`), adresse de la démo** | serveur de Lucas (VPS), derrière son proxy HTTPS | **`https://amnesia.lucasnicolas.dev`** | automatique : moins de 2 minutes après chaque fusion sur `main` qui touche `web/` |
-| Interface, copie sur Vercel | Vercel, offre gratuite (Hobby), projet `amnesia` | `https://amnesia-iota.vercel.app` | bloquée jusqu'au 6 décembre après-midi (quota d'envoi, voir plus bas) |
 | API + Timestral (`src/hack/`) | machine avec GPU de Lucas, derrière son proxy HTTPS | `https://api.lucasnicolas.dev/amnesia` | automatique : dans la minute qui suit une fusion sur `main` qui touche le back, sauf pendant qu'une exécution travaille |
 | ClickHouse, Langfuse, Mistral | services cloud | voir `.env` | — |
 
@@ -19,39 +18,9 @@ Chaque minute, le serveur regarde `main`. Si `web/` a changé, il construit une 
 - Les journaux, côté Lucas : `journalctl --user -u amnesia-web-deploy -n 50` (construction) et `journalctl --user -u amnesia-web -n 50` (serveur).
 - Forcer une reconstruction : `~/deploy/amnesia-web/deploy.sh --force`.
 
-Les mêmes variables que sur Vercel (tableau plus bas) sont dans `~/deploy/amnesia-web/env` sur le serveur.
+### Variables de l'interface
 
-## Le quota de Vercel
-
-L'offre gratuite accepte 5 000 envois de fichiers par jour, et chaque déploiement envoie environ 1 090 fichiers. Le 5 décembre, le cinquième déploiement a dépassé ce quota : Vercel refuse tout envoi pendant 24 heures, et le workflow `web` échoue à l'étape « Deploy » jusque-là. La version de 14h54 reste en ligne sur `amnesia-iota.vercel.app`.
-
-## L'interface sur Vercel : le workflow `web`
-
-Fichier : `.github/workflows/web-deploy.yml`. Il se lance à chaque commit qui arrive sur `main`, et sur les pull requests qui touchent `web/`.
-
-1. `npm ci`, `npm run lint`, `npm run typecheck`.
-2. `vercel pull` récupère les réglages et les variables du projet Vercel.
-3. `vercel build` construit le site dans GitHub Actions, puis `vercel deploy --prebuilt` l'envoie.
-
-- **Tout commit sur `main`** (fusion ou push), quels que soient les fichiers touchés : déploiement en production.
-- **Pull request** : déploiement d'aperçu. Son adresse est dans le résumé du job, onglet Actions.
-- **À la main** : onglet Actions → `web` → « Run workflow ».
-
-Pourquoi pas le branchement Git de Vercel : le dépôt est privé et appartient à une organisation, ce que l'offre gratuite ne sait pas suivre. La CLI n'a pas cette limite.
-
-### Secrets du dépôt GitHub
-
-| Secret | Ce que c'est |
-|---|---|
-| `VERCEL_TOKEN` | jeton du compte Vercel qui porte le projet |
-| `VERCEL_ORG_ID` | identifiant du compte Vercel |
-| `VERCEL_PROJECT_ID` | identifiant du projet Vercel |
-
-S'il en manque un, le workflow s'arrête à l'étape « Check Vercel secrets », avec une erreur qui le dit.
-
-### Variables du projet Vercel
-
-Elles se règlent dans Vercel (Settings → Environment Variables), pas dans le dépôt. Les `NEXT_PUBLIC_*` sont figées au moment de la construction : après un changement, il faut relancer le workflow.
+Elles sont dans `~/deploy/amnesia-web/env` sur le serveur, pas dans le dépôt. Les `NEXT_PUBLIC_*` sont figées au moment de la construction : après un changement, il faut forcer une reconstruction.
 
 | Variable | Valeur | Lue par |
 |---|---|---|
@@ -61,7 +30,17 @@ Elles se règlent dans Vercel (Settings → Environment Variables), pas dans le 
 | `LANGFUSE_PUBLIC_KEY` | celle de `.env` | idem |
 | `LANGFUSE_SECRET_KEY` | celle de `.env` | idem |
 
-Sans `NEXT_PUBLIC_API_URL`, ou avec `NEXT_PUBLIC_MOCK=1`, l'interface affiche des données factices.
+Sans `NEXT_PUBLIC_API_URL`, ou avec `NEXT_PUBLIC_MOCK=1`, l'interface affiche des données factices. Sans les trois variables `LANGFUSE_*`, les pages qui lisent Langfuse (traces, scores, coût) restent vides.
+
+## Les contrôles sur GitHub : le workflow `web`
+
+Fichier : `.github/workflows/web.yml`. Il ne déploie rien : il contrôle le code de `web/`.
+
+- **Quand** : à chaque pull request et à chaque commit sur `main` qui touchent `web/`, ou à la main (onglet Actions → `web` → « Run workflow »).
+- **Quoi** : `npm ci`, `npm run lint`, `npm run typecheck`, `npm run build`. La construction se fait sans variable `NEXT_PUBLIC_*` : elle prouve seulement que le code compile.
+- **Aucun secret** n'est lu par ce workflow.
+
+Le déploiement sur Vercel a été retiré le 5 décembre : l'offre gratuite limite les envois à 5 000 fichiers par jour, le cinquième déploiement de la journée a dépassé ce quota, et le workflow échouait à chaque commit. L'adresse de la démo est celle du serveur de Lucas. Les secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID` et `VERCEL_PROJECT_ID` du dépôt GitHub ne servent plus.
 
 ## L'API
 
