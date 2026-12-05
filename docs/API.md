@@ -23,6 +23,27 @@ Dans `web/` : `NEXT_PUBLIC_API_URL=http://localhost:8000`.
 
 Le schéma exact de chaque réponse est dans `/docs` et dans `src/hack/api/models.py`.
 
+## Impact et ratés (`impact`, `backtest.misses`)
+
+Deux blocs de `GET /runs/{run_id}`, calculés sans appel au modèle (`src/hack/api/impact.py`), sur les deux moteurs.
+
+`impact` — ce que les actions approuvées couvrent parmi les alertes de rupture du run :
+
+| Champ | Sens |
+|---|---|
+| `needs_total` | nombre d'alertes de rupture (`alerts`) |
+| `needs_covered` | alertes dont le (magasin, produit) est la cible d'une action approuvée (`executed_sandbox`) avec une quantité > 0. Cible : `to_store` d'un transfert, `store_id` d'une commande |
+| `needs_pending`, `needs_rejected` | même règle pour les actions en attente ou refusées (une alerte compte une fois, au meilleur statut) |
+| `needs_uncovered` | aucune action, ou seulement une approbation à 0 unité |
+| `units_secured` | somme des `qty_decided` approuvées (transferts et commandes ; `briefing` exclu) |
+| `units_at_stake_median`, `units_at_stake_q90` | somme des `qty_median` et des `max(qty_q90, qty_median)`, tous statuts |
+| `revenue_protected_usd`, `prices_known` | `units_secured` valorisé au dernier prix connu par (magasin, produit) dans `hackathon.m5_prices` (fichier de prix Kaggle M5). `null` et `false` en mode factice ou si la requête échoue : aucun prix inventé |
+| `summary` | une phrase en français, prête à afficher |
+
+Le stock reste **simulé** : ces unités et ces dollars mesurent les décisions sur ce stock simulé.
+
+`backtest.misses` — où Timestral fait pire que la référence saisonnière naïve, série par série (table `backtests`) : `n_worse_than_naive`, `share_worse_than_naive` (part des séries comparables), `worst` (au plus 5 : `series_id`, `mase`, `naive_mase`, plus gros écart d'abord). `null` en mode factice et quand il n'y a pas de backtest.
+
 ## Le cycle d'une exécution
 
 `forecasting → state_planning → awaiting_state_approval → supervising → awaiting_supervisor_approval → done`

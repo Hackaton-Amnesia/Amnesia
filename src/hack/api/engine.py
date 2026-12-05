@@ -283,6 +283,22 @@ class RealEngine:
                 step.cost_usd = cost_usd(used["model"], step.tokens_in, step.tokens_out) or 0.0
                 total += step.cost_usd
         run.cost_usd, run.updated_at = round(total, 6), _now()
+        self._refresh_impact(run)
+
+    def _refresh_impact(self, run: Run) -> None:
+        """Impact des actions approuvées, et ratés du backtest pour les runs plus anciens."""
+        from hack.api import impact
+        from hack.api.ports import read_backtest
+        from hack.api.store import ClickHouseStore
+
+        on_db = isinstance(self.store, ClickHouseStore)
+        if on_db and run.backtest and run.backtest.misses is None:
+            try:  # run écrit avant le calcul des ratés : on les relit une fois
+                fresh = read_backtest(run.run_id)
+                run.backtest.misses = fresh.misses if fresh else None
+            except Exception as err:  # noqa: BLE001 - la page doit répondre quand même
+                log.warning("ratés du backtest illisibles pour %s : %s", run.run_id, err)
+        run.impact = impact.compute_impact(run, impact.clickhouse_prices if on_db else None)
 
     @staticmethod
     def _all_decided(run: Run, stage: str) -> bool:

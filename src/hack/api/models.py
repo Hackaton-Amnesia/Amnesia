@@ -105,6 +105,20 @@ class TimelineStep(BaseModel):
     langfuse_url: str | None = None  # deep link to this step in the Langfuse trace
 
 
+class SeriesMiss(BaseModel):
+    series_id: str
+    mase: float  # Timestral
+    naive_mase: float  # référence saisonnière naïve, même série, même run
+
+
+class BacktestMisses(BaseModel):
+    """Où la prévision a fait pire que la référence naïve : l'honnêteté sur les ratés."""
+
+    n_worse_than_naive: int = 0
+    share_worse_than_naive: float | None = None  # None quand aucune série n'est comparable
+    worst: list[SeriesMiss] = []  # au plus 5, les plus gros écarts d'abord
+
+
 class BacktestSummary(BaseModel):
     horizon_days: int
     n_series: int
@@ -112,6 +126,23 @@ class BacktestSummary(BaseModel):
     wql: float
     coverage_80: float  # share of actuals inside q10..q90, nominal 0.80
     naive_mase: float = 1.0
+    misses: BacktestMisses | None = None  # None = pas encore calculé pour ce run
+
+
+class Impact(BaseModel):
+    """Ce que les actions approuvées couvrent. Calculé dans hack.api.impact, sans modèle."""
+
+    needs_total: int = 0  # alertes de rupture du run
+    needs_covered: int = 0  # ciblées par une action approuvée (executed_sandbox)
+    needs_pending: int = 0
+    needs_rejected: int = 0
+    needs_uncovered: int = 0  # aucune action
+    units_secured: float = 0.0  # somme des qty_decided approuvées (transferts et commandes)
+    units_at_stake_median: float = 0.0  # somme des qty_median, tous statuts
+    units_at_stake_q90: float = 0.0  # somme des max(qty_q90, qty_median), tous statuts
+    revenue_protected_usd: float | None = None  # None quand le prix est inconnu
+    prices_known: bool = False  # prix M5 (Kaggle) lus dans m5_prices
+    summary: str = ""
 
 
 class Run(BaseModel):
@@ -126,6 +157,7 @@ class Run(BaseModel):
     actions: list[Action] = []
     timeline: list[TimelineStep] = []
     backtest: BacktestSummary | None = None
+    impact: Impact | None = None
     cost_usd: float = 0.0
     langfuse_trace_url: str | None = None
     stock_source: str = "synthetic"  # M5 has no inventory: stock levels are simulated
