@@ -37,11 +37,15 @@ motif de la décision humaine : aucun motif d'approbation ou de refus n'est enre
 un humain, puis exécutée dans le bac à sable (rien ne part dans le monde réel) ; `rejected` = \
 refusée ; `approved` = note lue. Pour retrouver un produit précis, cherche par `item_id` sans \
 filtre de statut.
+- Ne fais jamais une addition ou un comptage toi-même : les totaux (nombre et unités des \
+transferts et commandes approuvés, en attente, refusés) sont dans `totals` de `run_overview`, \
+et l'effet des décisions dans `impact`. Cite ces chiffres tels quels.
 - Donne les quantités avec leur fourchette quand elle existe : cas médian, et q90 (ce qu'il faut \
 pour couvrir 9 cas sur 10).
 - Réponds en français, en phrases courtes et claires, sans jargon. Va droit à la réponse."""
 
 MAX_HISTORY = 8
+APPROVED_WORDS = {"approved", "executed_sandbox", "executed", "approuvée", "approuvee"}
 MAX_TURN_CHARS = 1500
 
 
@@ -72,6 +76,22 @@ class ChatReply(BaseModel):
     duration_ms: int = 0
 
 
+def _totals(actions: list) -> dict:
+    """Counts and units per kind and decision, computed here so the model never adds up."""
+    labels = {"executed_sandbox": "approved", "pending": "pending", "rejected": "rejected"}
+    out: dict[str, dict] = {}
+    for a in actions:
+        if a.kind not in ("transfer", "order") or a.status not in labels:
+            continue
+        row = out.setdefault(
+            a.kind, {k: {"count": 0, "units": 0.0} for k in ("approved", "pending", "rejected")}
+        )[labels[a.status]]
+        row["count"] += 1
+        # approved: what the human signed; otherwise the median proposed by the agent
+        row["units"] += (a.qty_decided if a.status == "executed_sandbox" else a.qty_median) or 0
+    return out
+
+
 def build_tools(engine: Any, run_id: str) -> list:
     """Read-only tools over one run. They go through the engine, so they work on mock and real."""
 
@@ -82,7 +102,8 @@ def build_tools(engine: Any, run_id: str) -> list:
     def run_overview() -> dict:
         """État de l'exécution : étape en cours, date rejouée, ce qui est réel ou de démonstration, \
 erreur éventuelle, nombre d'alertes, backtest (erreur de prévision), coût, résumé de chaque agent \
-d'État et du superviseur, nombre d'actions par statut."""
+d'État et du superviseur, nombre d'actions par statut, totaux déjà calculés (nombre et unités \
+des transferts et des commandes approuvés, en attente, refusés) et impact des décisions."""
         r = run()
         by_status: dict[str, int] = {}
         for a in r.actions:
@@ -97,6 +118,8 @@ d'État et du superviseur, nombre d'actions par statut."""
             "unmet_needs_per_state": {s: len(rep.unmet_needs) for s, rep in r.states.items()},
             "supervisor": r.supervisor.summary if r.supervisor else None,
             "actions_by_kind_and_status": by_status,
+            "totals": _totals(r.actions),
+            "impact": impact.model_dump() if (impact := getattr(r, "impact", None)) else None,
         }  # fmt: skip
 
     @tool
@@ -110,12 +133,15 @@ d'État et du superviseur, nombre d'actions par statut."""
         status: str = "", kind: str = "", state: str = "", item_id: str = ""
     ) -> list[dict]:
         """Transferts, commandes et notes proposés par les agents. Tous les filtres sont \
-facultatifs. status : pending (en attente), executed_sandbox (approuvée par un humain), rejected \
-(refusée), approved (note lue). kind : transfer, order, briefing. state : CA, TX, WI. item_id : \
-un produit, comme FOODS_3_090."""
+facultatifs. status : pending (en attente), approved (approuvée par un humain), rejected \
+(refusée). kind : transfer, order, briefing. state : CA, TX, WI. item_id : un produit, comme \
+FOODS_3_090. Dans le résultat, une action approuvée porte le statut executed_sandbox."""
+        # A model asks for "approved" when it means "a human said yes": that is executed_sandbox
+        # for a transfer or an order, and approved for a note. Accept both spellings.
+        wanted = {"approved", "executed_sandbox"} if status in APPROVED_WORDS else {status}
         out = []
         for a in run().actions:
-            if (status and a.status != status) or (kind and a.kind != kind):
+            if (status and a.status not in wanted) or (kind and a.kind != kind):
                 continue
             if (state and a.state_id != state) or (item_id and a.item_id != item_id):
                 continue
