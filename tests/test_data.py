@@ -8,7 +8,7 @@ import pytest
 
 from hack import db
 from hack.config import ROOT, settings
-from hack.data.inventory import day_bounds
+from hack.data.inventory import COVER_BANDS, cover_sql, day_bounds
 
 START = date(2016, 1, 1)
 DAYS = 120
@@ -120,25 +120,136 @@ def test_build_inventory_is_synthetic_and_reproducible(ch):
     assert n == len(ITEMS) * len(STORES)
     inv = q("SELECT * FROM {T}.inventory FINAL WHERE as_of = {d:Date}", d=AS_OF)
     assert set(inv.source) == {"synthetic"}
-    assert inv.cover_days.between(3, 45).all()
+    in_a_band = sum(inv.cover_days.between(lo, hi) for _, lo, hi in COVER_BANDS)
+    assert (in_a_band == 1).all()  # chaque couverture tombe dans une tranche, et une seule
     assert inv.cover_days.nunique() > 3  # les couvertures varient : ruptures et excédents
 
     # on_hand = ventes moyennes des 28 jours finissant à AS_OF × couverture (le futur ignoré)
     win = ch[(ch.ts.dt.date > AS_OF - timedelta(days=28)) & (ch.ts.dt.date <= AS_OF)]
-    avg = win.groupby("series_id").value.sum() / 28
+    units = win.groupby("series_id").value.sum()
     for r in inv.itertuples():
         sid = f"{r.item_id}_{r.store_id}"
-        assert r.on_hand == pytest.approx(np.ceil(avg[sid] * r.cover_days))
+        assert r.on_hand == np.ceil(units[sid] * r.cover_days / 28)
     spike = inv[inv.item_id == "FOODS_3_999"]
     assert (spike.on_hand == 0).all()
 
-    assert build_inventory(AS_OF) == n  # rejouer ne duplique pas
-    again = q("SELECT * FROM {T}.inventory FINAL WHERE as_of = {d:Date}", d=AS_OF)
+    # Rappeler sans force garde le stock existant : rien n'est réécrit.
     key = ["store_id", "item_id"]
-    pd.testing.assert_series_equal(
-        inv.sort_values(key).on_hand.reset_index(drop=True),
-        again.sort_values(key).on_hand.reset_index(drop=True),
+    assert build_inventory(AS_OF) == n
+    kept = q("SELECT * FROM {T}.inventory FINAL WHERE as_of = {d:Date}", d=AS_OF)
+    assert kept.created_at.max() == inv.created_at.max()
+    assert build_inventory(AS_OF, seed=7) == n  # même avec d'autres réglages
+    kept = q("SELECT * FROM {T}.inventory FINAL WHERE as_of = {d:Date}", d=AS_OF)
+    assert _same(inv, kept, key, "cover_days")
+
+    # force=True reconstruit : même stock (même graine), lignes neuves, aucune en double.
+    assert build_inventory(AS_OF, force=True) == n
+    again = q("SELECT * FROM {T}.inventory WHERE as_of = {d:Date}", d=AS_OF)  # sans FINAL
+    assert len(again) == n
+    assert again.created_at.min() > inv.created_at.max()
+    assert _same(inv, again, key, "on_hand") and _same(inv, again, key, "cover_days")
+
+    # Le tirage dépend de la date : une semaine plus tôt, les couvertures ne sont pas les mêmes,
+    # et construire une autre date ne touche pas à celle-ci.
+    earlier = AS_OF - timedelta(days=7)
+    assert build_inventory(earlier) == n
+    before = q("SELECT * FROM {T}.inventory FINAL WHERE as_of = {d:Date}", d=earlier)
+    assert not _same(inv, before, key, "cover_days")
+    still = q("SELECT * FROM {T}.inventory FINAL WHERE as_of = {d:Date}", d=AS_OF)
+    assert _same(again, still, key, "created_at")
+
+
+def _same(a: pd.DataFrame, b: pd.DataFrame, key: list[str], col: str) -> bool:
+    return (
+        a.sort_values(key)[col].to_numpy().tolist() == b.sort_values(key)[col].to_numpy().tolist()
     )
+
+
+def test_build_inventory_ignores_unmerged_duplicates(ch):
+    """Une ligne rechargée (pas encore fusionnée par ClickHouse) ne compte pas deux fois."""
+    from hack.data import build_inventory, select_series
+
+    day = AS_OF - timedelta(days=40)
+    build_inventory(day, force=True)
+    clean = q("SELECT * FROM {T}.inventory FINAL WHERE as_of = {d:Date}", d=day)
+    picked = set(select_series("CA", "FOODS", day, top_n=2).item_id)
+
+    # FOODS_3_091 (5/j) rechargé dans les deux magasins de CA : compté deux fois, il vaudrait
+    # 20/j sur l'État et passerait devant FOODS_1_001 (16/j) dans le classement.
+    dup = ch[ch.series_id.str.startswith("FOODS_3_091_CA_") & (ch.ts.dt.date <= day)]
+    db.client().command(f"SYSTEM STOP MERGES {db.T}.raw_series")
+    try:
+        db.insert_series(dup, "m5")
+        raw = q(
+            "SELECT count() AS n, uniqExact(ts) AS d FROM {T}.raw_series "
+            "WHERE series_id = 'FOODS_3_091_CA_1'"
+        )
+        assert raw.n[0] > raw.d[0]  # les doublons sont bien là
+        build_inventory(day, force=True)
+        doubled = q("SELECT * FROM {T}.inventory FINAL WHERE as_of = {d:Date}", d=day)
+        assert _same(clean, doubled, ["store_id", "item_id"], "on_hand")
+        # le classement de select_series ne bouge pas non plus
+        assert set(select_series("CA", "FOODS", day, top_n=2).item_id) == picked
+    finally:
+        db.client().command(f"SYSTEM START MERGES {db.T}.raw_series")
+        db.client().command(f"OPTIMIZE TABLE {db.T}.raw_series FINAL")
+
+
+def test_on_hand_is_exact_on_multiples_of_the_window(ch):
+    """28 jours de couverture sur une fenêtre de 28 jours : le stock vaut exactement les ventes.
+
+    Diviser avant de multiplier donnerait une unité de trop sur certaines séries
+    (29 / 28 * 28 vaut 29,000000000000004 en flottant).
+    """
+    from hack.data import build_inventory
+
+    day = AS_OF - timedelta(days=14)
+    build_inventory(day, force=True, bands=((100, 28, 28),))
+    inv = q("SELECT * FROM {T}.inventory FINAL WHERE as_of = {d:Date}", d=day)
+    assert set(inv.cover_days) == {28}
+    win = ch[(ch.ts.dt.date > day - timedelta(days=28)) & (ch.ts.dt.date <= day)]
+    units = win.groupby("series_id").value.sum()
+    assert {u for u in units if np.ceil(u / 28 * 28) != u}  # le jeu contient des cas piégeux
+    for r in inv.itertuples():
+        assert r.on_hand == units[f"{r.item_id}_{r.store_id}"]
+
+
+def test_cover_bands_keep_stockouts_a_minority(ch):
+    # Sur 100 000 tirages, les parts suivent COVER_BANDS : 15 % de ruptures, pas la moitié.
+    draws = q(
+        f"SELECT {cover_sql()} AS cover FROM "
+        "(SELECT cityHash64(toString(number), toDate('2016-04-24'), 42) AS h FROM numbers(100000))"
+    ).cover
+    for share, lo, hi in COVER_BANDS:
+        band = draws[draws.between(lo, hi)]
+        assert len(band) / len(draws) == pytest.approx(share / 100, abs=0.01)
+        # les deux bornes sont atteintes, et toutes les valeurs entre elles aussi
+        assert set(band) == set(range(lo, hi + 1))
+    assert (draws < 28).mean() < 0.2
+    one = q(
+        f"SELECT {cover_sql(((100, 5, 6),))} AS cover FROM (SELECT number AS h FROM numbers(1000))"
+    )
+    assert set(one.cover) == {5, 6}  # une seule tranche
+
+
+def test_cover_sql_rejects_bad_bands():
+    with pytest.raises(ValueError):
+        cover_sql(((50, 3, 21), (40, 28, 42)))  # parts qui ne font pas 100
+    with pytest.raises(ValueError):
+        cover_sql(((100, 30, 20),))  # min > max
+    with pytest.raises(ValueError):
+        cover_sql(((120, 3, 21), (-20, 28, 42)))  # part négative, somme pourtant à 100
+    with pytest.raises(ValueError):
+        cover_sql(((100, 0, 20),))  # couverture nulle
+    with pytest.raises(ValueError):
+        cover_sql(((100, 3, 300),))  # ne tient pas dans un UInt8
+
+
+def test_build_inventory_rejects_bad_window():
+    from hack.data import build_inventory
+
+    with pytest.raises(ValueError):
+        build_inventory(AS_OF, window=0)
 
 
 @pytest.mark.parametrize("level", ["item", "dept"])
@@ -152,7 +263,7 @@ def test_select_series_never_returns_after_as_of(ch, level, freq):
     assert df.ts.max().date() == AS_OF  # le dernier point est as_of lui-même
 
 
-def test_select_series_top_n_per_store_ignores_the_future(ch):
+def test_select_series_top_n_per_state_ignores_the_future(ch):
     from hack.data import select_series
 
     df = select_series("CA", "FOODS", AS_OF, top_n=2)
@@ -162,6 +273,21 @@ def test_select_series_top_n_per_store_ignores_the_future(ch):
     assert not df.item_id.eq("FOODS_3_999").any()  # sa vente future ne compte pas
     assert set(df.item_id) == {"FOODS_3_090", "FOODS_1_001"}
     assert df.groupby("series_id").size().eq(SEEN).all()
+
+
+def test_select_series_gives_the_same_items_to_every_store_of_a_state(ch):
+    """Un transfert a besoin d'une prévision des deux côtés : mêmes produits dans tout l'État."""
+    from hack.data import select_series
+
+    # Sans filtre : top 1 par État et par catégorie, classé sur les ventes de l'État entier.
+    df = select_series(None, None, AS_OF, top_n=1)
+    items = df.groupby(["state_id", "cat_id", "store_id"]).item_id.agg(set)
+    for (state, cat), per_store in items.groupby(level=[0, 1]):
+        assert per_store.map(len).eq(1).all(), (state, cat)
+        assert len(set(map(frozenset, per_store))) == 1, (state, cat)  # même produit partout
+    assert set(items.index.get_level_values("store_id")) == set(STORES)
+    assert set(df[df.cat_id == "FOODS"].item_id) == {"FOODS_3_090"}  # 20/j, le plus vendu
+    assert df.series_id.nunique() == 3 * len(STORES)  # 3 catégories × 1 produit × magasins
 
 
 def test_select_series_weekly_ends_on_as_of(ch):
