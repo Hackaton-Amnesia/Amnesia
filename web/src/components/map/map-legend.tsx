@@ -72,22 +72,19 @@ export function MapLegend({ className }: { className?: string }) {
         aria-expanded={open}
       >
         Légende{' '}
-        {open ? <ChevronDownIcon className="size-3.5" /> : <ChevronUpIcon className="size-3.5" />}
+        {open ? <ChevronUpIcon className="size-3.5" /> : <ChevronDownIcon className="size-3.5" />}
       </button>
       {open && (
         <div className="flex flex-col gap-1.5 px-3 pb-2">
           <ul className="flex flex-col gap-1">
-            <Line
-              color={ROUTE_COLORS.pending}
-              dash="10 4"
-              label="En attente (flux animé vers la destination)"
-            />
+            <Line color={ROUTE_COLORS.pending} dash="10 4" label="En attente de signature" />
             <Line color={ROUTE_COLORS.approved} label="Approuvée / exécutée" />
             <Line color={ROUTE_COLORS.rejected} dash="1 6" opacity={0.6} label="Refusée" />
             <Line color="#475569" dash="5 5" label="Prévision à surveiller / pas fiable" />
           </ul>
           <p className="text-muted-foreground">
-            Épaisseur = quantité médiane, halo = q90. Étiquette « médiane · q90 ».
+            Épaisseur = quantité médiane. Survolez une flèche pour lire l’agent, le produit, la
+            quantité et le q90.
           </p>
           <ul className="flex flex-col gap-1">
             <Dot color="#dc2626" label="Magasin en besoin (taille = risque)" />

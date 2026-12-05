@@ -17,3 +17,4 @@ export {
 } from './filters-popover';
 export { CommandPalette, PAGES } from './command-palette';
 export { AlertSummary, sortAlerts } from './alert-summary';
+export { DeptName, ItemName } from './item-name';

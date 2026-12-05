@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
 
 import { ReliabilityBadge, StateBadge } from './badges';
 import { StoreText } from './store-name';
+import { withItemNames } from '@/lib/item-names';
 
 const ORDER = { high: 0, medium: 1, low: 2 } as const;
 
@@ -147,7 +148,7 @@ export function AlertSummary({
                   />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="text-[0.9375rem] font-medium first-letter:uppercase">
-                      <StoreText text={a.message} />
+                      <StoreText text={withItemNames(a.message)} />
                     </span>
                     <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
                       <StateBadge state={a.state_id} full variant="quiet" />

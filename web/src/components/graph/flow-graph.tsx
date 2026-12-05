@@ -2,8 +2,8 @@
 
 // National flow graph built on React Flow UI registry components (ui.reactflow.dev):
 // labeled-group-node (one group per state), base-node (+ header), node-status-indicator,
-// node-tooltip. Edges are custom: wide invisible hit area, clickable label "médiane · q90",
-// halo on the selected edge. Readable on a projector.
+// node-tooltip. Minimalist: thin status-coloured edges, no halo; the label (agent + quantities, in words)
+// only shows on hover / selection. Readable on a projector.
 
 import {
   Background,
@@ -25,18 +25,30 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { FactoryIcon, TruckIcon } from 'lucide-react';
-import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
-import { BaseNode, BaseNodeContent, BaseNodeHeader, BaseNodeHeaderTitle } from '@/components/base-node';
+import {
+  BaseNode,
+  BaseNodeContent,
+  BaseNodeHeader,
+  BaseNodeHeaderTitle,
+} from '@/components/base-node';
 import { GroupNode } from '@/components/labeled-group-node';
-import { NodeStatusIndicator } from '@/components/node-status-indicator';
 import { NodeTooltip, NodeTooltipContent, NodeTooltipTrigger } from '@/components/node-tooltip';
 import { useRunContext } from '@/components/providers/run-context';
 import { formatQty } from '@/components/shared/qty-range';
 import { EmptyState, ErrorState, LoadingState } from '@/components/shared/states';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useFlowGraph } from '@/hooks/queries';
-import { ACTION_STATUS_LABELS, STATE_COLORS, STATES, SUPPLIER_NODE_ID } from '@/lib/constants';
+import {
+  ACTION_STATUS_LABELS,
+  STATE_LABELS,
+  STATES,
+  SUPPLIER_NODE_ID,
+  storeName,
+} from '@/lib/constants';
+import { itemName } from '@/lib/item-names';
+import { shortItemName } from '@/components/decisions';
 import type { ActionStatus, FlowEdge, FlowGraph, FlowNode, StateId } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -46,8 +58,8 @@ import { cn } from '@/lib/utils';
 
 const STORE_W = 196;
 const STORE_H = 118;
-const COL_GAP = 96;
-const ROW_GAP = 96;
+const COL_GAP = 150;
+const ROW_GAP = 120;
 const PAD_X = 20;
 const PAD_TOP = 56;
 const GROUP_GAP = 48;
@@ -63,6 +75,43 @@ export const EDGE_STATUS_COLORS: Record<ActionStatus, string> = {
   superseded: 'var(--muted-foreground)',
 };
 
+/** « l'agent Texas » / « le superviseur » from `proposed_by` (e.g. "state_agent_TX", "supervisor"). */
+export function agentPhrase(proposedBy: string): string {
+  if (!proposedBy || proposedBy === 'supervisor') return 'le superviseur';
+  const m = /([A-Z]{2})$/.exec(proposedBy);
+  const state = m?.[1] as StateId | undefined;
+  return state && STATE_LABELS[state] ? `l’agent ${STATE_LABELS[state]}` : proposedBy;
+}
+
+const STATUS_PHRASE: Record<ActionStatus, string> = {
+  pending: 'en attente de signature',
+  approved: 'approuvée',
+  rejected: 'refusée',
+  executed_sandbox: 'exécutée en bac à sable',
+  superseded: 'remplacée',
+};
+
+/**
+ * An edge in words: « Transfert proposé par l'agent Texas — 310 Désodorisant écologique 500 ml de
+ * Waco · Castle Heights vers Austin · Mueller (420 pour couvrir le q90) — en attente de signature ».
+ */
+export function edgeSentence(e: FlowEdge): string {
+  const what = e.kind === 'order' ? 'Commande proposée' : 'Transfert proposé';
+  const from = e.source === SUPPLIER_NODE_ID ? 'du fournisseur' : `de ${storeName(e.source)}`;
+  return `${what} par ${agentPhrase(e.proposed_by)} — ${formatQty(e.qty_median)} ${itemName(e.item_id)} ${from} vers ${storeName(e.target)} (${formatQty(e.qty_q90)} pour couvrir le q90) — ${STATUS_PHRASE[e.status]}`;
+}
+
+/** A store node in words: « Austin · Mueller — rupture dans 9 jours ». */
+export function nodeSentence(n: FlowNode): string {
+  const d = n.kpis.days_to_stockout;
+  const name = n.store_id || n.type === 'store' ? storeName(n.store_id ?? n.id) : n.label;
+  return `${name} — ${d !== null ? `rupture dans ${d} jour${d > 1 ? 's' : ''}` : 'pas de rupture prévue sur 28 jours'}`;
+}
+
+/** One-sentence caption: what this graph really shows. */
+export const FLOW_GRAPH_CAPTION =
+  'Chaque flèche est une décision proposée par un agent : un transfert de stock entre deux magasins du même État, ou une commande au fournisseur (en haut). Couleur = statut (en attente, approuvée, refusée), pointillé = prévision peu fiable. Survolez une flèche pour la lire, cliquez pour voir pourquoi et décider.';
+
 type StoreNodeData = { node: FlowNode };
 type GroupNodeData = { label: string; state: StateId };
 type StoreRFNode = Node<StoreNodeData, 'store'>;
@@ -77,7 +126,9 @@ function groupOrigin(index: number) {
 
 /** Converts the API FlowGraph into positioned React Flow nodes/edges. */
 export function toReactFlow(graph: FlowGraph): { nodes: RFNode[]; edges: FlowRFEdge[] } {
-  const states = STATES.filter((s) => graph.nodes.some((n) => n.type === 'store' && n.state_id === s));
+  const states = STATES.filter((s) =>
+    graph.nodes.some((n) => n.type === 'store' && n.state_id === s),
+  );
   const nodes: RFNode[] = [];
   const abs = new Map<string, { x: number; y: number }>();
 
@@ -144,14 +195,14 @@ export function toReactFlow(graph: FlowGraph): { nodes: RFNode[]; edges: FlowRFE
         targetHandle: th,
         type: 'flow',
         data: { edge: e },
-        interactionWidth: 36,
+        interactionWidth: 28,
         zIndex: e.status === 'pending' ? 2 : 1,
-        markerEnd: { type: MarkerType.ArrowClosed, color, width: 18, height: 18 },
+        markerEnd: { type: MarkerType.ArrowClosed, color, width: 14, height: 14 },
         style: {
           stroke: color,
-          strokeWidth: e.status === 'rejected' ? 2 : 3,
-          strokeDasharray: e.reliability !== 'reliable' ? '7 5' : undefined,
-          opacity: e.status === 'rejected' ? 0.5 : 1,
+          strokeWidth: e.status === 'rejected' ? 1 : 1.5,
+          strokeDasharray: e.reliability !== 'reliable' ? '5 4' : undefined,
+          opacity: e.status === 'rejected' ? 0.45 : 1,
         },
       };
     });
@@ -160,11 +211,16 @@ export function toReactFlow(graph: FlowGraph): { nodes: RFNode[]; edges: FlowRFE
 }
 
 /** Chooses side handles from relative positions so edges between neighbours stay short. */
-function pickHandles(s: { x: number; y: number }, t: { x: number; y: number }, fromSupplier: boolean) {
+function pickHandles(
+  s: { x: number; y: number },
+  t: { x: number; y: number },
+  fromSupplier: boolean,
+) {
   if (fromSupplier) return ['b-s', 't-t'] as const;
   const dx = t.x - s.x;
   const dy = t.y - s.y;
-  if (Math.abs(dy) > Math.abs(dx)) return dy > 0 ? (['b-s', 't-t'] as const) : (['t-s', 'b-t'] as const);
+  if (Math.abs(dy) > Math.abs(dx))
+    return dy > 0 ? (['b-s', 't-t'] as const) : (['t-s', 'b-t'] as const);
   return dx > 0 ? (['r-s', 'l-t'] as const) : (['l-s', 'r-t'] as const);
 }
 
@@ -236,41 +292,37 @@ function StoreNode({ data }: NodeProps<StoreRFNode>) {
   return (
     <NodeTooltip>
       <NodeTooltipTrigger>
-        <NodeStatusIndicator status={n.status === 'need' ? 'error' : 'initial'}>
-          <BaseNode className={cn('w-full cursor-pointer', popoverOpen && 'ring-4 ring-primary/40')}>
-            <BaseNodeHeader className="border-b">
-              <BaseNodeHeaderTitle className="num text-xl">{n.label}</BaseNodeHeaderTitle>
-              <span
-                className={cn(
-                  'rounded px-1.5 py-0.5 text-xs font-semibold',
-                  n.status === 'need' && 'bg-unreliable/10 text-unreliable',
-                  n.status === 'surplus' && 'bg-watch/10 text-watch',
-                  n.status === 'ok' && 'bg-muted text-muted-foreground',
-                )}
-              >
-                {NODE_STATUS_LABELS[n.status]}
-              </span>
-            </BaseNodeHeader>
-            <BaseNodeContent className="num gap-y-1 text-sm">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Rupture</span>
-                <span
-                  className={cn(
-                    'font-semibold',
-                    k.days_to_stockout !== null && k.days_to_stockout <= 14 && 'text-unreliable',
-                  )}
-                >
-                  {k.days_to_stockout !== null ? `${k.days_to_stockout} j` : '> 28 j'}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Alertes</span>
-                <span className="font-semibold">{k.n_alerts}</span>
-              </div>
-            </BaseNodeContent>
-            <Handles />
-          </BaseNode>
-        </NodeStatusIndicator>
+        <BaseNode
+          className={cn(
+            'w-full cursor-pointer shadow-none',
+            popoverOpen && 'ring-2 ring-primary/40',
+          )}
+          title={nodeSentence(n)}
+        >
+          <BaseNodeHeader className="border-b py-2">
+            <BaseNodeHeaderTitle className="text-base leading-tight">
+              {storeName(n.store_id ?? n.id)}
+            </BaseNodeHeaderTitle>
+            <span className="text-xs text-muted-foreground">{NODE_STATUS_LABELS[n.status]}</span>
+          </BaseNodeHeader>
+          <BaseNodeContent className="num gap-y-1 text-sm">
+            <span
+              className={cn(
+                k.days_to_stockout !== null && k.days_to_stockout <= 14
+                  ? 'font-semibold text-unreliable'
+                  : 'text-muted-foreground',
+              )}
+            >
+              {k.days_to_stockout !== null
+                ? `Rupture dans ${k.days_to_stockout} j`
+                : 'Pas de rupture sur 28 j'}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {k.n_alerts} alerte{k.n_alerts > 1 ? 's' : ''} · {n.store_id ?? n.id}
+            </span>
+          </BaseNodeContent>
+          <Handles />
+        </BaseNode>
       </NodeTooltipTrigger>
       {!popoverOpen && (
         <NodeTooltipContent position={Position.Top}>
@@ -279,8 +331,8 @@ function StoreNode({ data }: NodeProps<StoreRFNode>) {
               'Stock et demande : pas encore fournis par l’API'
             ) : (
               <>
-                Stock simulé {formatQty(k.on_hand)} · demande 28 j {formatQty(k.demand_median)} (médiane) ·{' '}
-                {formatQty(k.demand_q90)} (q90)
+                Stock simulé {formatQty(k.on_hand)} · demande 28 j {formatQty(k.demand_median)}{' '}
+                (médiane) · {formatQty(k.demand_q90)} (q90)
               </>
             )}
           </div>
@@ -297,11 +349,13 @@ function StoreNode({ data }: NodeProps<StoreRFNode>) {
 
 function SupplierNode({ data }: NodeProps<SupplierRFNode>) {
   return (
-    <div className="relative flex w-full items-center gap-3 rounded-xl border-2 border-foreground bg-foreground px-4 py-3 text-background shadow-lg">
-      <FactoryIcon className="size-7 shrink-0" />
+    <div className="relative flex w-full items-center gap-3 rounded-lg border bg-card px-4 py-2.5">
+      <FactoryIcon className="size-5 shrink-0 text-muted-foreground" />
       <div className="flex flex-col">
         <span className="text-lg leading-tight font-semibold">{data.node.label}</span>
-        <span className="text-xs opacity-80">Commandes fournisseur (superviseur)</span>
+        <span className="text-xs text-muted-foreground">
+          Commandes au fournisseur, proposées par le superviseur
+        </span>
       </div>
       <Handles />
     </div>
@@ -309,21 +363,17 @@ function SupplierNode({ data }: NodeProps<SupplierRFNode>) {
 }
 
 function StateGroupNode({ data }: NodeProps<GroupRFNode>) {
-  const color = STATE_COLORS[data.state].hex;
   return (
-    <div className="h-full" style={{ ['--group-color' as string]: color }}>
+    <div className="h-full">
       <GroupNode
         label={
-          <span className="text-base font-semibold" style={{ color }}>
-            {data.label}
+          <span className="text-sm font-medium text-muted-foreground">
+            {STATE_LABELS[data.state] ?? data.label} — transferts possibles entre ces magasins
           </span>
         }
         position="top-left"
       />
-      <div
-        className="pointer-events-none absolute inset-0 rounded-sm border-2"
-        style={{ borderColor: `${color}55`, backgroundColor: `${color}0d` }}
-      />
+      <div className="pointer-events-none absolute inset-0 rounded-sm border border-dashed border-border" />
     </div>
   );
 }
@@ -341,6 +391,7 @@ function FlowEdgeComponent({
   data,
 }: EdgeProps<FlowRFEdge>) {
   const { selectedActionId, onEdgeClick } = useContext(InteractionContext);
+  const [hovered, setHovered] = useState(false);
   const e = data?.edge;
   const [edgePath, labelX, labelY] = getBezierPath({
     sourceX,
@@ -359,28 +410,21 @@ function FlowEdgeComponent({
 
   return (
     <>
-      {selected && (
-        <path
-          d={edgePath}
-          fill="none"
-          stroke={color}
-          strokeOpacity={0.25}
-          strokeWidth={16}
-          strokeLinecap="round"
+      <g onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
+        <BaseEdge
+          path={edgePath}
+          markerEnd={markerEnd}
+          interactionWidth={interactionWidth ?? 28}
+          style={{
+            ...style,
+            strokeWidth: selected || hovered ? 2.5 : style?.strokeWidth,
+            opacity: dimmed ? 0.3 : style?.opacity,
+            cursor: 'pointer',
+          }}
         />
-      )}
-      <BaseEdge
-        path={edgePath}
-        markerEnd={markerEnd}
-        interactionWidth={interactionWidth ?? 36}
-        style={{
-          ...style,
-          strokeWidth: selected ? 5 : style?.strokeWidth,
-          opacity: dimmed ? 0.35 : style?.opacity,
-          cursor: 'pointer',
-        }}
-      />
-      {e && (
+        {e && <title>{edgeSentence(e)}</title>}
+      </g>
+      {e && (selected || hovered) && (
         <EdgeLabelRenderer>
           <div
             className="nodrag nopan pointer-events-auto absolute"
@@ -392,21 +436,19 @@ function FlowEdgeComponent({
             <button
               type="button"
               onClick={() => onEdgeClick?.(e)}
+              onMouseEnter={() => setHovered(true)}
+              onMouseLeave={() => setHovered(false)}
               className={cn(
-                'num inline-flex cursor-pointer items-center gap-1 rounded-md border-2 bg-background px-2 py-0.5 text-base font-semibold shadow-sm transition-transform hover:scale-110',
-                e.status === 'rejected' && 'line-through opacity-60',
-                dimmed && 'opacity-50',
-                selected && 'scale-110 ring-4 ring-primary/30',
+                'max-w-[220px] cursor-pointer truncate rounded-md border bg-background px-2 py-0.5 text-left text-xs',
+                e.status === 'rejected' && 'opacity-70',
               )}
               style={{ borderColor: color }}
-              title={`${e.kind === 'order' ? 'Commande' : 'Transfert'} ${e.item_id} · ${ACTION_STATUS_LABELS[e.status]}`}
+              title={`${edgeSentence(e)} (${e.item_id})`}
             >
-              {e.kind === 'order' ? (
-                <FactoryIcon className="size-4 text-muted-foreground" />
-              ) : (
-                <TruckIcon className="size-4 text-muted-foreground" />
-              )}
-              {formatQty(e.qty_median)} · {formatQty(e.qty_q90)}
+              {agentPhrase(e.proposed_by)
+                .replace(/^l’agent /, 'Agent ')
+                .replace(/^le s/, 'S')}{' '}
+              · {formatQty(e.qty_median)} {shortItemName(e.item_id)} · {STATUS_PHRASE[e.status]}
             </button>
           </div>
         </EdgeLabelRenderer>
@@ -493,7 +535,7 @@ export function FlowGraphView({
           }}
           onPaneClick={() => onPaneClick?.()}
         >
-          <Background gap={24} size={1} />
+          <Background gap={32} size={0.5} />
           <Controls showInteractive={false} />
           <FitViewOnChange fitKey={`${fitKey}|${nodeKey}`} />
         </ReactFlow>
@@ -502,19 +544,40 @@ export function FlowGraphView({
   );
 }
 
+/** Plain-French caption shown above the graph. */
+export function FlowGraphCaption({ className }: { className?: string }) {
+  return <p className={cn('text-sm text-muted-foreground', className)}>{FLOW_GRAPH_CAPTION}</p>;
+}
+
+/** Legend, collapsed by default (the caption already says what the graph is). */
 export function FlowGraphLegend({ className }: { className?: string }) {
   return (
+    <details className={cn('text-sm text-muted-foreground', className)}>
+      <summary className="cursor-pointer select-none">Légende</summary>
+      <FlowGraphLegendBody className="mt-2" />
+    </details>
+  );
+}
+
+function FlowGraphLegendBody({ className }: { className?: string }) {
+  return (
     <div
-      className={cn('flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-muted-foreground', className)}
+      className={cn(
+        'flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-muted-foreground',
+        className,
+      )}
     >
       {(['pending', 'approved', 'rejected'] as const).map((s) => (
         <span key={s} className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-1 w-7 rounded" style={{ backgroundColor: EDGE_STATUS_COLORS[s] }} />
+          <span
+            className="inline-block h-0.5 w-7 rounded"
+            style={{ backgroundColor: EDGE_STATUS_COLORS[s] }}
+          />
           {s === 'approved' ? 'Approuvée / exécutée' : ACTION_STATUS_LABELS[s]}
         </span>
       ))}
       <span className="inline-flex items-center gap-1.5">
-        <span className="inline-block w-7 border-t-[3px] border-dashed border-muted-foreground" />
+        <span className="inline-block w-7 border-t border-dashed border-muted-foreground" />
         Prévision à surveiller ou pas fiable
       </span>
       <span className="inline-flex items-center gap-1.5">
@@ -523,12 +586,7 @@ export function FlowGraphLegend({ className }: { className?: string }) {
       <span className="inline-flex items-center gap-1.5">
         <FactoryIcon className="size-4" /> Commande fournisseur
       </span>
-      <span>
-        <span className="num rounded border bg-background px-1.5 font-semibold text-foreground">
-          310 · 420
-        </span>{' '}
-        = quantité médiane · q90
-      </span>
+      <span>Survol d’une flèche = agent, produit, quantité médiane et q90, statut</span>
     </div>
   );
 }
@@ -542,7 +600,7 @@ export function FlowGraphDemo() {
     <Card>
       <CardHeader>
         <CardTitle>Flux proposés entre magasins</CardTitle>
-        <CardDescription>Transferts dans un même État, commandes depuis les fournisseurs.</CardDescription>
+        <CardDescription>{FLOW_GRAPH_CAPTION}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {graph.isLoading || !runId ? (
@@ -554,7 +612,10 @@ export function FlowGraphDemo() {
             onRetry={() => graph.refetch()}
           />
         ) : !graph.data || graph.data.nodes.length === 0 ? (
-          <EmptyState title="Aucun magasin" description="L’exécution n’a pas encore produit de signaux." />
+          <EmptyState
+            title="Aucun magasin"
+            description="L’exécution n’a pas encore produit de signaux."
+          />
         ) : (
           <>
             <FlowGraphLegend />

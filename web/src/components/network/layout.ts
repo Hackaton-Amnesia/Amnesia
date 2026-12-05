@@ -52,7 +52,10 @@ interface SimNode extends SimulationNodeDatum {
   hub: boolean;
 }
 
-export function forceLayout(nodes: ForceInput[], links: { source: string; target: string; strength: number }[]): Map<string, XY> {
+export function forceLayout(
+  nodes: ForceInput[],
+  links: { source: string; target: string; strength: number }[],
+): Map<string, XY> {
   const byGroup = new Map<string, number>();
   const sim: SimNode[] = nodes.map((n) => {
     const k = byGroup.get(n.group ?? '_') ?? 0;
@@ -60,7 +63,14 @@ export function forceLayout(nodes: ForceInput[], links: { source: string; target
     const a = n.group ? ANCHORS[n.group] : SUPPLIER_POS;
     const angle = (k * 2 * Math.PI) / 5 + 0.4;
     const base = n.hub || !n.group ? 0 : 170;
-    const sn: SimNode = { id: n.id, r: n.r, group: n.group, hub: !!n.hub, x: a.x + base * Math.cos(angle), y: a.y + base * Math.sin(angle) };
+    const sn: SimNode = {
+      id: n.id,
+      r: n.r,
+      group: n.group,
+      hub: !!n.hub,
+      x: a.x + base * Math.cos(angle),
+      y: a.y + base * Math.sin(angle),
+    };
     if (n.id === SUPPLIER_NODE_ID) {
       sn.fx = SUPPLIER_POS.x;
       sn.fy = SUPPLIER_POS.y;
@@ -74,17 +84,35 @@ export function forceLayout(nodes: ForceInput[], links: { source: string; target
 
   const simulation = forceSimulation<SimNode>(sim)
     .randomSource(lcg(42))
-    .force('charge', forceManyBody<SimNode>().strength((n) => (n.hub ? -1600 : -1100)))
+    .force(
+      'charge',
+      forceManyBody<SimNode>().strength((n) => (n.hub ? -2000 : -1500)),
+    )
     .force(
       'link',
       forceLink<SimNode, SimulationLinkDatum<SimNode> & { strength: number }>(simLinks)
         .id((n) => n.id)
-        .distance((l) => (l.strength >= 0.5 ? 250 : 300))
+        .distance((l) => (l.strength >= 0.5 ? 300 : 360))
         .strength((l) => l.strength),
     )
-    .force('collide', forceCollide<SimNode>().radius((n) => n.r + 72).strength(1))
-    .force('x', forceX<SimNode>((n) => (n.group ? ANCHORS[n.group].x : SUPPLIER_POS.x)).strength((n) => (n.hub ? 0.9 : 0.08)))
-    .force('y', forceY<SimNode>((n) => (n.group ? ANCHORS[n.group].y : SUPPLIER_POS.y)).strength((n) => (n.hub ? 0.9 : 0.08)))
+    .force(
+      'collide',
+      forceCollide<SimNode>()
+        .radius((n) => n.r + 120)
+        .strength(1),
+    )
+    .force(
+      'x',
+      forceX<SimNode>((n) => (n.group ? ANCHORS[n.group].x : SUPPLIER_POS.x)).strength((n) =>
+        n.hub ? 0.9 : 0.08,
+      ),
+    )
+    .force(
+      'y',
+      forceY<SimNode>((n) => (n.group ? ANCHORS[n.group].y : SUPPLIER_POS.y)).strength((n) =>
+        n.hub ? 0.9 : 0.08,
+      ),
+    )
     .stop();
   for (let i = 0; i < 400; i++) simulation.tick();
 
@@ -134,7 +162,14 @@ export interface EdgeGeometry {
   my: number;
 }
 
-export function edgeGeometry(s: XY, rs: number, t: XY, rt: number, curvature: number, arrowGap = 4): EdgeGeometry {
+export function edgeGeometry(
+  s: XY,
+  rs: number,
+  t: XY,
+  rt: number,
+  curvature: number,
+  arrowGap = 4,
+): EdgeGeometry {
   const dx = t.x - s.x;
   const dy = t.y - s.y;
   const dist = Math.hypot(dx, dy) || 1;

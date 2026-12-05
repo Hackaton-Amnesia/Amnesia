@@ -1,15 +1,17 @@
 // « Réseau logistique »: stores (circles sized by risk), state hubs, supplier; arrows = decisions.
 
 import { formatQty } from '@/components/shared/qty-range';
-import { STATE_COLORS, STATE_LABELS, STORE_INFO, storeLongLabel } from '@/lib/constants';
+import { agentLabel } from '@/components/agents/format';
+import { STATE_LABELS, STORE_INFO, storeLongLabel } from '@/lib/constants';
+import { itemName } from '@/lib/item-names';
 import type { FlowNode, StoreId } from '@/lib/types';
 
 import type { GraphSpec, SpecEdge, SpecNode } from './graph-types';
 import { forceLayout, type ForceInput, type XY } from './layout';
 import {
-  NEUTRAL_HEX,
   NODE_STATUS_HEX,
   STATUS_HEX,
+  STATUS_SHORT,
   frameStatus,
   matchesFilters,
   qtyLabel,
@@ -19,6 +21,33 @@ import {
 } from './model';
 
 const HUB_R = 58;
+
+function placeName(id: string): string {
+  const info = STORE_INFO[id as StoreId];
+  return info ? `${info.city} · ${info.name}` : id === 'supplier' ? 'Fournisseurs' : id;
+}
+
+/** « Transfert proposé par l'agent Texas — 310 Désodorisant … de Waco · X vers Austin · Y (420 pour couvrir le q90) — en attente de signature » */
+export function decisionSentence(d: DecisionRec, status: keyof typeof STATUS_SHORT): string {
+  const what = d.kind === 'transfer' ? 'Transfert proposé' : 'Commande fournisseur proposée';
+  const route =
+    d.kind === 'transfer'
+      ? `de ${placeName(d.from)} vers ${placeName(d.to)}`
+      : `pour ${placeName(d.to)}`;
+  const state =
+    status === 'pending'
+      ? 'en attente de signature'
+      : status === 'rejected'
+        ? 'refusée par l’humain'
+        : status === 'superseded'
+          ? 'remplacée par une version révisée'
+          : d.signed != null && d.signed !== d.qtyMed
+            ? `signée pour ${formatQty(d.signed)}`
+            : STATUS_SHORT[status];
+  return `${what} par ${agentLabel(d.agent)} — ${formatQty(d.qtyMed)} ${itemName(d.item)} ${route} (${formatQty(
+    d.qtyQ90,
+  )} pour couvrir le q90) — ${state}`;
+}
 const SUPPLIER_R = 60;
 
 /** 0..1: soonest stock-out (28 d horizon) and number of alerts. */
@@ -56,9 +85,11 @@ export function computeNetworkLayout(nodes: FlowNode[], decisions: DecisionRec[]
   }));
   const links: { source: string; target: string; strength: number }[] = [];
   for (const n of nodes) {
-    if (n.type === 'store' && n.state_id) links.push({ source: `hub_${n.state_id}`, target: n.id, strength: 0.7 });
+    if (n.type === 'store' && n.state_id)
+      links.push({ source: `hub_${n.state_id}`, target: n.id, strength: 0.7 });
   }
-  for (const d of decisions) if (d.kind === 'transfer') links.push({ source: d.from, target: d.to, strength: 0.25 });
+  for (const d of decisions)
+    if (d.kind === 'transfer') links.push({ source: d.from, target: d.to, strength: 0.25 });
   return forceLayout(input, links);
 }
 
@@ -78,7 +109,9 @@ export function buildNetwork(args: {
   const shown = decisions
     .map((d) => ({ d, status: frameStatus(frame, d) }))
     .filter((x): x is { d: DecisionRec; status: NonNullable<typeof x.status> } => x.status !== null)
-    .filter(({ d, status }) => matchesFilters(d, status, filters) && ids.has(d.from) && ids.has(d.to));
+    .filter(
+      ({ d, status }) => matchesFilters(d, status, filters) && ids.has(d.from) && ids.has(d.to),
+    );
 
   const nodes: SpecNode[] = visibleNodes.map((n) => {
     const p = layout.get(n.id) ?? { x: 0, y: 0 };
@@ -95,7 +128,7 @@ export function buildNetwork(args: {
             r,
             fill: '#0f172a',
             ring: '#334155',
-            ringWidth: 4,
+            ringWidth: 2,
             icon: 'factory',
             textColor: '#fff',
             caption: 'Fournisseurs',
@@ -106,20 +139,21 @@ export function buildNetwork(args: {
     }
     if (n.type === 'state_hub') {
       const st = n.state_id ?? 'CA';
-      const hex = STATE_COLORS[st].hex;
       return {
         id: n.id,
         ...p,
         data: {
           entity: { type: 'hub', state: st, flow: n },
           tooltip: `${STATE_LABELS[st]} : ${n.kpis.n_alerts} alerte(s)${
-            n.kpis.days_to_stockout !== null ? `, première rupture dans ${n.kpis.days_to_stockout} j` : ''
+            n.kpis.days_to_stockout !== null
+              ? `, première rupture dans ${n.kpis.days_to_stockout} j`
+              : ''
           }`,
           visual: {
             r,
-            fill: hex,
-            ring: `${hex}55`,
-            ringWidth: 8,
+            fill: '#334155',
+            ring: '#33415533',
+            ringWidth: 2,
             text: st,
             textColor: '#fff',
             caption: STATE_LABELS[st],
@@ -129,7 +163,6 @@ export function buildNetwork(args: {
       };
     }
     const k = n.kpis;
-    const hex = n.state_id ? STATE_COLORS[n.state_id].hex : NEUTRAL_HEX;
     const info = STORE_INFO[n.id as StoreId];
     const inner =
       k.days_to_stockout !== null
@@ -147,14 +180,23 @@ export function buildNetwork(args: {
         }${k.days_to_stockout !== null ? `, rupture dans ${k.days_to_stockout} j` : ''}, ${k.n_alerts} alerte(s)`,
         visual: {
           r,
-          fill: `${hex}14`,
+          fill: '#ffffff',
           ring: NODE_STATUS_HEX[n.status],
-          ringWidth: n.status === 'ok' ? 4 : 7,
+          ringWidth: n.status === 'ok' ? 1.5 : 3,
           text: inner.text,
           textSmall: inner.small,
-          textColor: k.days_to_stockout !== null && k.days_to_stockout <= 14 ? '#b91c1c' : '#0f172a',
-          caption: info?.name ?? n.label,
-          captionSmall: n.id,
+          textColor:
+            k.days_to_stockout !== null && k.days_to_stockout <= 14 ? '#b91c1c' : '#0f172a',
+          caption: info ? `${info.city} · ${info.name}` : n.label,
+          captionSmall: `${
+            k.days_to_stockout !== null
+              ? `rupture dans ${k.days_to_stockout} jour${k.days_to_stockout > 1 ? 's' : ''}`
+              : n.status === 'surplus'
+                ? 'excédent'
+                : k.n_alerts > 0
+                  ? `${k.n_alerts} alerte${k.n_alerts > 1 ? 's' : ''}`
+                  : 'pas de risque'
+          } · ${n.id}`,
         },
       },
     };
@@ -171,7 +213,14 @@ export function buildNetwork(args: {
         id: `link_${n.id}`,
         source: `hub_${n.state_id}`,
         target: n.id,
-        data: { color: '#94a3b8', width: 2, opacity: 0.35, curvature: 0, arrow: false, special: 'structural' },
+        data: {
+          color: '#94a3b8',
+          width: 2,
+          opacity: 0.35,
+          curvature: 0,
+          arrow: false,
+          special: 'structural',
+        },
       });
     }
   }
@@ -182,7 +231,8 @@ export function buildNetwork(args: {
     pairCount.set(key, idx + 1);
     const color = STATUS_HEX[status];
     const rejected = status === 'rejected' || status === 'superseded';
-    const signed = d.signed != null && status !== 'pending' && status !== 'rejected' ? d.signed : null;
+    const signed =
+      d.signed != null && status !== 'pending' && status !== 'rejected' ? d.signed : null;
     edges.push({
       id: `dec_${d.id}`,
       source: d.from,
@@ -194,10 +244,14 @@ export function buildNetwork(args: {
         dash: rejected ? '1 9' : d.reliability !== 'reliable' ? '12 8' : undefined,
         flowing: status === 'pending',
         opacity: status === 'superseded' ? 0.4 : rejected ? 0.5 : 1,
-        curvature: (d.kind === 'order' ? 0.08 : 0.16) + 0.18 * idx,
+        curvature: (d.kind === 'order' ? 0.32 : 0.2) + 0.18 * idx,
         arrow: true,
-        label: signed != null && signed !== d.qtyMed ? `${qtyLabel(d)} → ${formatQty(signed)}` : qtyLabel(d),
+        label:
+          signed != null && signed !== d.qtyMed
+            ? `${qtyLabel(d)} → ${formatQty(signed)}`
+            : qtyLabel(d),
         agent: d.agent,
+        sentence: decisionSentence(d, status),
         actionId: d.id,
         strike: rejected,
       },
@@ -205,4 +259,3 @@ export function buildNetwork(args: {
   }
   return { nodes, edges };
 }
-

@@ -20,12 +20,14 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/shared/states
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useFlowGraph, useStoreSummary } from '@/hooks/queries';
-import { deptLabel, stateOfStore, storeLongLabel } from '@/lib/constants';
+import { stateOfStore, storeLongLabel } from '@/lib/constants';
 import type { DeptSummary, FlowEdge, StoreSummary } from '@/lib/types';
 
 import { DaysToStockout, DemandCell, GapCell, isAtRisk } from './cells';
 import { FlowList } from './flow-list';
 import { buildStoreFlowGraph } from './store-flow-graph';
+import { DeptName } from '@/components/shared/item-name';
+import { deptName } from '@/lib/item-names';
 
 const col = dataTableColumnHelper<DeptSummary>();
 const pct = new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: 0 });
@@ -35,8 +37,7 @@ const deptColumns: DataTableColumn<DeptSummary>[] = [
     header: 'Rayon',
     cell: ({ row }) => (
       <span className="flex flex-col">
-        <span className="font-medium">{deptLabel(row.original.dept_id)}</span>
-        <span className="num text-xs text-muted-foreground">{row.original.dept_id}</span>
+        <DeptName id={row.original.dept_id} className="font-medium" />
       </span>
     ),
   }),
@@ -116,7 +117,7 @@ function StoreKpis({ summary }: { summary: StoreSummary }) {
           label: 'Rayons à risque',
           value: `${atRisk.length} / ${depts.length}`,
           hint: atRisk.length
-            ? atRisk.map((d) => deptLabel(d.dept_id)).join(', ')
+            ? atRisk.map((d) => deptName(d.dept_id)).join(', ')
             : 'Aucun rayon à risque',
           sub: `${itemsAtRisk} produits en besoin`,
         },
@@ -271,7 +272,7 @@ export function StoreView({ storeId }: { storeId: string }) {
                   <ToggleGroupItem value="all">Tous</ToggleGroupItem>
                   {flowDepts.map((d) => (
                     <ToggleGroupItem key={d} value={d}>
-                      {deptLabel(d)}
+                      {deptName(d)}
                     </ToggleGroupItem>
                   ))}
                 </ToggleGroup>
@@ -283,7 +284,7 @@ export function StoreView({ storeId }: { storeId: string }) {
                   description={
                     deptFilter === 'all'
                       ? 'Les agents n’ont proposé ni transfert ni commande concernant ce magasin pour l’instant.'
-                      : `Aucun flux sur le rayon ${deptLabel(deptFilter)}.`
+                      : `Aucun flux sur le rayon ${deptName(deptFilter)}.`
                   }
                 />
               ) : (

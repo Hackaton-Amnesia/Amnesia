@@ -60,6 +60,8 @@ export interface GEdgeData extends Record<string, unknown> {
   arrow: boolean;
   label?: string;
   agent?: string;
+  /** Plain-French description shown on hover / selection. */
+  sentence?: string;
   actionId?: string;
   special?: 'replaced' | 'structural' | 'cause';
   strike?: boolean;

@@ -7,9 +7,10 @@ import { ArrowDownLeftIcon, ArrowUpRightIcon, FactoryIcon } from 'lucide-react';
 import { ActionStatusBadge, ReliabilityBadge } from '@/components/shared/badges';
 import { QtyRange } from '@/components/shared/qty-range';
 import { EmptyState } from '@/components/shared/states';
-import { deptLabel, SUPPLIER_NODE_ID } from '@/lib/constants';
+import { SUPPLIER_NODE_ID } from '@/lib/constants';
 import type { FlowEdge } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { deptName, itemName } from '@/lib/item-names';
 
 function counterpartLabel(id: string): string {
   return id === SUPPLIER_NODE_ID ? 'Fournisseur' : id;
@@ -59,7 +60,9 @@ export function FlowList({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5 font-medium">
-                      {other === SUPPLIER_NODE_ID && <FactoryIcon className="size-4 text-muted-foreground" />}
+                      {other === SUPPLIER_NODE_ID && (
+                        <FactoryIcon className="size-4 text-muted-foreground" />
+                      )}
                       {e.kind === 'transfer' ? 'Transfert' : 'Commande'}{' '}
                       {direction === 'in' ? 'depuis' : 'vers'}{' '}
                       <span className="num">{counterpartLabel(other)}</span>
@@ -68,7 +71,7 @@ export function FlowList({
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="num text-sm text-muted-foreground">
-                      {e.item_id} · {deptLabel(e.dept_id)}
+                      {itemName(e.item_id)} · {deptName(e.dept_id)}
                     </span>
                     <ReliabilityBadge reliability={e.reliability} />
                   </div>

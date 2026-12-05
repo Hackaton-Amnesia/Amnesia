@@ -12,7 +12,7 @@ import {
 import { useCallback, useMemo, useState } from 'react';
 
 import { ActionList, DecisionPanel } from '@/components/decisions/decision-panel';
-import { FlowGraphLegend, FlowGraphView } from '@/components/graph/flow-graph';
+import { FLOW_GRAPH_CAPTION, FlowGraphLegend, FlowGraphView } from '@/components/graph/flow-graph';
 import { useRunContext } from '@/components/providers/run-context';
 import { AlertSummary } from '@/components/shared/alert-summary';
 import { EmptyState, ErrorState, LoadingState } from '@/components/shared/states';
@@ -151,10 +151,7 @@ export function LogistiqueView() {
       <Card className="min-w-0">
         <CardHeader>
           <CardTitle className="text-lg">Flux proposés entre magasins</CardTitle>
-          <CardDescription>
-            Transferts dans un même État, commandes depuis les fournisseurs. Cliquez sur un flux
-            pour décider.
-          </CardDescription>
+          <CardDescription>{FLOW_GRAPH_CAPTION}</CardDescription>
           <CardAction className="max-md:col-start-1 max-md:row-span-1 max-md:row-start-3 max-md:justify-self-start">
             <GraphFilters
               value={filters}

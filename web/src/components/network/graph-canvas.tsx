@@ -18,7 +18,13 @@ import { ImageDownIcon, MapIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { exportGraphPng } from './export-png';
-import { edgeTypes, GraphStyles, InteractionContext, nodeTypes, type GraphInteraction } from './graph-elements';
+import {
+  edgeTypes,
+  GraphStyles,
+  InteractionContext,
+  nodeTypes,
+  type GraphInteraction,
+} from './graph-elements';
 import type { GEdge, GNode, GraphSpec, SpecNode } from './graph-types';
 
 function FitOnChange({ fitKey }: { fitKey: string }) {
@@ -26,7 +32,7 @@ function FitOnChange({ fitKey }: { fitKey: string }) {
   useEffect(() => {
     // Wait for the new nodes to be rendered (and edge labels laid out) before fitting.
     const t = setTimeout(() => {
-      void fitView({ padding: 0.2, duration: 400 });
+      void fitView({ padding: 0.3, duration: 400 });
     }, 260);
     return () => clearTimeout(t);
   }, [fitKey, fitView]);
@@ -110,12 +116,19 @@ export function GraphCanvas({
   );
 
   const handleExport = () => {
-    const current = spec.nodes.filter((n) => !n.data.ghost).map((n) => {
-      const p = dragged[n.id];
-      const r = n.data.visual.r;
-      return p ? { ...n, x: p.x + r, y: p.y + r } : n;
-    });
-    exportGraphPng(current, spec.edges.filter((e) => !e.data.ghost), exportTitle, exportFile);
+    const current = spec.nodes
+      .filter((n) => !n.data.ghost)
+      .map((n) => {
+        const p = dragged[n.id];
+        const r = n.data.visual.r;
+        return p ? { ...n, x: p.x + r, y: p.y + r } : n;
+      });
+    exportGraphPng(
+      current,
+      spec.edges.filter((e) => !e.data.ghost),
+      exportTitle,
+      exportFile,
+    );
   };
 
   return (
@@ -128,7 +141,7 @@ export function GraphCanvas({
         edgeTypes={edgeTypes}
         onNodesChange={onNodesChange}
         fitView
-        fitViewOptions={{ padding: 0.2 }}
+        fitViewOptions={{ padding: 0.3 }}
         minZoom={0.15}
         maxZoom={2.5}
         nodesConnectable={false}
@@ -147,8 +160,15 @@ export function GraphCanvas({
         onPaneClick={onPaneClick}
       >
         <Background gap={28} size={1.2} />
-        <Controls showInteractive={false} position="bottom-right" fitViewOptions={{ padding: 0.2, duration: 400 }}>
-          <ControlButton onClick={() => setMiniMap((m) => !m)} title={miniMap ? 'Masquer la mini-carte' : 'Afficher la mini-carte'}>
+        <Controls
+          showInteractive={false}
+          position="bottom-right"
+          fitViewOptions={{ padding: 0.3, duration: 400 }}
+        >
+          <ControlButton
+            onClick={() => setMiniMap((m) => !m)}
+            title={miniMap ? 'Masquer la mini-carte' : 'Afficher la mini-carte'}
+          >
             <MapIcon />
           </ControlButton>
           <ControlButton onClick={handleExport} title="Exporter en PNG">
