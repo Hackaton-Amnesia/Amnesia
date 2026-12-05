@@ -31,6 +31,7 @@ import {
   RELIABILITY_EXPLANATIONS,
   actionRoute,
   actionState,
+  decidedQty,
   decisionBlocker,
 } from './decision-utils';
 import { useDecide } from './use-decide';
@@ -126,7 +127,7 @@ function DecisionBody({ action, run, onDone }: { action: Action; run: Run; onDon
           <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
             Quantité proposée
           </span>
-          <QtyRange size="lg" median={p.qty_median} q90={p.qty_q90} edited={action.qty_final} unit="unités" />
+          <QtyRange size="lg" median={p.qty_median} q90={p.qty_q90} edited={decidedQty(action)} unit="unités" />
           <span className="text-xs text-muted-foreground">
             La médiane couvre la demande prévue une fois sur deux ; le q90 couvre 9 cas sur 10.
           </span>
@@ -162,7 +163,7 @@ function DecisionBody({ action, run, onDone }: { action: Action; run: Run; onDon
               <dd>
                 {dateFmt.format(new Date(action.decided_at))}
                 {action.decided_by ? ` par ${action.decided_by}` : ''}
-                {action.qty_final ? ` · ${formatQty(action.qty_final)} unités` : ''}
+                {decidedQty(action) ? ` · ${formatQty(decidedQty(action) ?? 0)} unités` : ''}
               </dd>
             </>
           )}

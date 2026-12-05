@@ -40,6 +40,17 @@ export const DECISION_STAGE: Record<ActionKind, RunStatus> = {
   order: 'awaiting_supervisor_approval',
 };
 
+/** Real API `stage` -> run status of its human checkpoint. */
+const STAGE_STATUS: Record<NonNullable<Action['stage']>, RunStatus> = {
+  state: 'awaiting_state_approval',
+  supervisor: 'awaiting_supervisor_approval',
+};
+
+/** Checkpoint of an action: its `stage` when the API gives it, else inferred from its kind. */
+export function actionStage(a: Action): RunStatus {
+  return a.stage ? STAGE_STATUS[a.stage] : DECISION_STAGE[a.kind];
+}
+
 const STATUS_ORDER: RunStatus[] = [
   'forecasting',
   'state_planning',
@@ -58,7 +69,7 @@ export function decisionBlocker(action: Action, run: Pick<Run, 'status'> | undef
   if (action.status !== 'pending')
     return `Déjà décidée : ${ACTION_STATUS_LABELS[action.status].toLowerCase()}.`;
   if (!run) return 'Exécution en cours de chargement.';
-  const stage = DECISION_STAGE[action.kind];
+  const stage = actionStage(action);
   if (run.status === stage) return null;
   const who = action.kind === 'transfer' ? 'Les transferts' : 'Les commandes fournisseur';
   const before = runStepIndex(run.status) < runStepIndex(stage);
@@ -84,7 +95,12 @@ export function sortActions(actions: Action[]): Action[] {
   );
 }
 
-/** Final quantity: human edit if any, else the agent's median. */
+/** Quantity the human signed off (real API: q90 on approve, qty on edit), null if none. */
+export function decidedQty(a: Action): number | null {
+  return a.qty_decided ?? a.qty_final ?? null;
+}
+
+/** Final quantity: what was signed off if any, else the agent's median. */
 export function actionQty(a: Action): number {
-  return a.qty_final ?? a.payload.qty_median;
+  return decidedQty(a) ?? a.payload.qty_median;
 }

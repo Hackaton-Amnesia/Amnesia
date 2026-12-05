@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useAgentCalls, useRerunAgent } from '@/hooks/queries';
+import { RERUN_AVAILABLE, RERUN_UNAVAILABLE_MESSAGE } from '@/lib/api';
 import { AGENT_MODELS } from '@/lib/constants';
 import type { AgentCall, AgentCallStatus, AgentModel } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -166,7 +167,7 @@ export function AgentCallsTable({ runId, className }: { runId: string | null; cl
         header: '',
         cell: (info) => {
           const c = info.row.original;
-          const canRerun = isRerunnable(c.agent);
+          const canRerun = RERUN_AVAILABLE && isRerunnable(c.agent);
           const busy = c.status === 'running' || c.status === 'queued';
           return (
             <div className="flex items-center justify-end gap-1">
@@ -202,7 +203,11 @@ export function AgentCallsTable({ runId, className }: { runId: string | null; cl
                       </Button>
                     </span>
                   </TooltipTrigger>
-                  <TooltipContent>Chaîne de prévision : du code, pas un agent LLM.</TooltipContent>
+                  <TooltipContent>
+                    {!RERUN_AVAILABLE
+                      ? `${RERUN_UNAVAILABLE_MESSAGE}.`
+                      : 'Chaîne de prévision : du code, pas un agent LLM.'}
+                  </TooltipContent>
                 </Tooltip>
               )}
             </div>

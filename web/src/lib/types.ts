@@ -29,7 +29,8 @@ export type RunStatus =
   | 'awaiting_state_approval'
   | 'supervising'
   | 'awaiting_supervisor_approval'
-  | 'done';
+  | 'done'
+  | 'failed';
 
 export type Reliability = 'reliable' | 'watch' | 'unreliable';
 export type ActionKind = 'transfer' | 'order';
@@ -74,6 +75,15 @@ interface ActionBase {
   decided_by?: string | null;
   /** Quantity set by the human on an `edit` decision (null otherwise). */
   qty_final?: number | null;
+  // --- Real API fields (src/hack/api/models.py Action), absent in mock mode ---
+  /** What the human signed off: `qty` on edit, `qty_q90` on approve (real API), null if pending/rejected. */
+  qty_decided?: number | null;
+  decision?: DecisionKind | null;
+  /** Human checkpoint the action belongs to: transfers = state, orders = supervisor. */
+  stage?: 'state' | 'supervisor';
+  state_id?: StateId;
+  cat_id?: string;
+  series_id?: string;
 }
 export interface TransferAction extends ActionBase {
   kind: 'transfer';
@@ -98,6 +108,19 @@ export interface Alert {
   reliability: Reliability;
   severity: 'high' | 'medium' | 'low';
   message: string; // e.g. "rupture prévue dans 3 magasins du Texas d'ici 9 jours"
+  /** Real API: the per-series alerts grouped into this banner. */
+  series_ids?: string[];
+}
+
+/** Real API run alert: one per (store, item) series, soonest first. */
+export interface StockoutAlert {
+  state_id: StateId;
+  store_id: string;
+  cat_id: string;
+  item_id: string;
+  series_id: string;
+  days_to_stockout: number;
+  reliability: Reliability;
 }
 
 /** §5.3 StateReport.alerts[] */
@@ -135,6 +158,8 @@ export interface SupervisorReport {
 export interface TimelineStep {
   step: string;
   agent: string;
+  /** Real API only; the front timeline keeps finished steps. */
+  status?: 'running' | 'waiting_human' | 'done';
   started_at: string;
   duration_ms: number;
   tokens_in: number;
@@ -148,6 +173,9 @@ export interface Backtest {
   wql: number;
   coverage_80: number;
   n_series: number;
+  /** Real API extras. */
+  horizon_days?: number;
+  naive_mase?: number;
 }
 
 /** §5.4 GET /runs/{run_id} */
@@ -164,6 +192,24 @@ export interface Run {
   backtest: Backtest | null;
   cost_usd: number;
   langfuse_trace_url: string | null;
+  // --- Real API extras (absent in mock mode) ---
+  /** Raw per-series alerts (`alerts` above is grouped per state for the banners). */
+  stockout_alerts?: StockoutAlert[];
+  created_at?: string;
+  updated_at?: string;
+  /** "synthetic": M5 has no inventory, stock levels are simulated. */
+  stock_source?: string;
+  mock?: boolean;
+}
+
+/** GET /runs (real API) */
+export interface RunSummary {
+  run_id: string;
+  as_of: string;
+  status: RunStatus;
+  created_at: string;
+  n_alerts: number;
+  n_pending: number;
 }
 
 /** §5.4 POST /runs body */
@@ -208,6 +254,8 @@ export interface FlowNodeKpis {
   demand_q90: number;
   days_to_stockout: number | null;
   n_alerts: number;
+  /** false when derived client-side from the real API: stock / demand are not served yet. */
+  stock_known?: boolean;
 }
 
 export interface FlowNode {
@@ -254,6 +302,8 @@ export interface DeptSummary {
   days_to_stockout: number | null;
   reliability: Reliability;
   n_items_at_risk: number;
+  /** false when derived client-side from the real API: stock / demand are not served yet. */
+  stock_known?: boolean;
 }
 
 /** GET /runs/{id}/stores/{store_id}?dept_id= */
@@ -274,6 +324,8 @@ export interface DeptItem {
   days_to_stockout: number | null;
   reliability: Reliability;
   kind: SignalKind;
+  /** false when derived client-side from the real API: stock / demand are not served yet. */
+  stock_known?: boolean;
 }
 
 /** GET /runs/{id}/stores/{store_id}/depts/{dept_id} */

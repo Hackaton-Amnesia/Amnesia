@@ -274,8 +274,14 @@ function StoreNode({ data }: NodeProps<StoreRFNode>) {
       {!popoverOpen && (
         <NodeTooltipContent position={Position.Top}>
           <div className="num text-xs">
-            Stock simulé {formatQty(k.on_hand)} · demande 28 j {formatQty(k.demand_median)} (médiane) ·{' '}
-            {formatQty(k.demand_q90)} (q90)
+            {k.stock_known === false ? (
+              'Stock et demande : pas encore fournis par l’API'
+            ) : (
+              <>
+                Stock simulé {formatQty(k.on_hand)} · demande 28 j {formatQty(k.demand_median)} (médiane) ·{' '}
+                {formatQty(k.demand_q90)} (q90)
+              </>
+            )}
           </div>
         </NodeTooltipContent>
       )}

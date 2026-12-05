@@ -23,7 +23,7 @@ export function RunKpiCards({ run, className }: { run: Run | undefined; classNam
       items={[
         {
           label: 'Alertes',
-          value: run.alerts.length,
+          value: run.stockout_alerts?.length ?? run.alerts.length,
           hint: run.alerts[0]?.message ?? 'Aucune alerte',
         },
         {

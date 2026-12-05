@@ -49,11 +49,21 @@ const itemColumns: DataTableColumn<DeptItem>[] = [
   }),
   col.accessor('on_hand', {
     header: 'Stock',
-    cell: ({ row }) => <span className="num font-semibold">{formatQty(row.original.on_hand)}</span>,
+    cell: ({ row }) =>
+      row.original.stock_known === false ? (
+        <span className="text-muted-foreground" title="Pas encore fourni par l’API">—</span>
+      ) : (
+        <span className="num font-semibold">{formatQty(row.original.on_hand)}</span>
+      ),
   }),
   col.accessor('demand_median', {
     header: 'Demande 28 j (médiane · q90)',
-    cell: ({ row }) => <DemandCell median={row.original.demand_median} q90={row.original.demand_q90} />,
+    cell: ({ row }) =>
+      row.original.stock_known === false ? (
+        <span className="text-muted-foreground" title="Pas encore fourni par l’API">—</span>
+      ) : (
+        <DemandCell median={row.original.demand_median} q90={row.original.demand_q90} />
+      ),
   }),
   col.accessor((r) => r.days_to_stockout ?? Number.POSITIVE_INFINITY, {
     id: 'days_to_stockout',

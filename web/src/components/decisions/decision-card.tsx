@@ -12,7 +12,7 @@ import { deptOfItem } from '@/lib/constants';
 import type { Action, ActionKind, ActionStatus, Run, StateId } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
-import { ACTION_KIND_LABELS, actionRoute, actionState, decisionBlocker, sortActions } from './decision-utils';
+import { ACTION_KIND_LABELS, actionRoute, actionState, decidedQty, decisionBlocker, sortActions } from './decision-utils';
 import { useDecide } from './use-decide';
 
 export interface DecisionCardProps {
@@ -90,7 +90,7 @@ export function DecisionCard({
           size="sm"
           median={action.payload.qty_median}
           q90={action.payload.qty_q90}
-          edited={action.qty_final}
+          edited={decidedQty(action)}
         />
         <ReliabilityBadge reliability={action.payload.reliability} />
       </div>

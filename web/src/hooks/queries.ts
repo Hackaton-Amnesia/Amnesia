@@ -35,9 +35,10 @@ export function isRunActive(run: Pick<Run, 'status'> | undefined): boolean {
   return !!run && ACTIVE_RUN_STATUSES.includes(run.status);
 }
 
-const POLL_MS = 2000;
+/** docs/API.md: poll GET /runs/{id} every second while the backend works. */
+const POLL_MS = 1000;
 
-/** GET /runs/{id}, polled every 2 s while the run is not done / awaiting a human. */
+/** GET /runs/{id}, polled every second while the run is not done / awaiting a human. */
 export function useRun(runId: string | null | undefined) {
   return useQuery({
     queryKey: queryKeys.run(runId ?? ''),

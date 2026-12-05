@@ -36,10 +36,10 @@ export function StorePopover({
       </div>
       <dl className="num grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-sm">
         <dt className="text-muted-foreground">Stock simulé</dt>
-        <dd className="text-right font-medium">{formatQty(k.on_hand)}</dd>
+        <dd className="text-right font-medium">{k.stock_known === false ? '—' : formatQty(k.on_hand)}</dd>
         <dt className="text-muted-foreground">Demande 28 j</dt>
         <dd className="text-right font-medium">
-          {formatQty(k.demand_median)} · {formatQty(k.demand_q90)}
+          {k.stock_known === false ? '—' : `${formatQty(k.demand_median)} · ${formatQty(k.demand_q90)}`}
         </dd>
         <dt className="text-muted-foreground">Rupture prévue</dt>
         <dd className="text-right font-medium">
@@ -52,7 +52,9 @@ export function StorePopover({
           {incoming} / {outgoing}
         </dd>
       </dl>
-      <p className="mt-1 text-[11px] text-muted-foreground">Demande : médiane · q90</p>
+      <p className="mt-1 text-[11px] text-muted-foreground">
+        {k.stock_known === false ? 'Stock et demande : pas encore fournis par l’API' : 'Demande : médiane · q90'}
+      </p>
       <Button asChild size="sm" className="mt-2 w-full">
         <Link href={href}>
           Vue magasin

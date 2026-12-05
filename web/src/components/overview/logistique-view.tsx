@@ -2,7 +2,7 @@
 
 // LOGISTICIAN screen: national flow graph with decisions (demo steps 1, 4, 5).
 
-import { BotIcon, CircleCheckIcon, InfoIcon, MousePointerClickIcon } from 'lucide-react';
+import { BotIcon, CircleCheckIcon, InfoIcon, MousePointerClickIcon, TriangleAlertIcon } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 
 import { ActionList, DecisionPanel } from '@/components/decisions/decision-panel';
@@ -286,6 +286,11 @@ function StageHint({ run }: { run: Run }) {
       text =
         'Exécution terminée : les actions approuvées sont exécutées dans le bac à sable, rien de réel n’est parti.';
       tone = 'bg-reliable/10 text-reliable';
+      break;
+    case 'failed':
+      icon = <TriangleAlertIcon className="size-4 shrink-0" />;
+      text = 'L’exécution a échoué côté serveur. Relancez une exécution ou consultez la trace.';
+      tone = 'bg-unreliable/10 text-unreliable';
       break;
   }
   return (

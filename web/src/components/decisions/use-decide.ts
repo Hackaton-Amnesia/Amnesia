@@ -8,7 +8,7 @@ import { useDecision } from '@/hooks/queries';
 import { DEFAULT_DECIDER } from '@/lib/constants';
 import type { Action, DecisionKind } from '@/lib/types';
 
-import { ACTION_KIND_LABELS, actionRoute } from './decision-utils';
+import { ACTION_KIND_LABELS, actionQty, actionRoute } from './decision-utils';
 
 /** useDecision bound to the current run, with French toasts. */
 export function useDecide() {
@@ -24,11 +24,12 @@ export function useDecide() {
         decision: { decision, by: DEFAULT_DECIDER, ...(decision === 'edit' ? { qty } : {}) },
       },
       {
-        onSuccess: () => {
+        onSuccess: (updated) => {
           const e = action.kind === 'order' ? 'e' : ''; // « commande » is feminine
           if (decision === 'reject') toast.success(`${what} refusé${e}`);
           else if (decision === 'edit') toast.success(`${what} approuvé${e} à ${formatQty(qty ?? 0)} unités`);
-          else toast.success(`${what} approuvé${e} à ${formatQty(action.payload.qty_median)} unités`);
+          // real API keeps qty_q90 on approve: show what was actually signed
+          else toast.success(`${what} approuvé${e} à ${formatQty(actionQty(updated))} unités`);
           opts?.onSuccess?.();
         },
         onError: (err) => {

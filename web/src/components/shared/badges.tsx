@@ -45,6 +45,7 @@ const RUN_STATUS_CLASSES: Record<RunStatus, string> = {
   awaiting_state_approval: 'bg-primary text-primary-foreground',
   awaiting_supervisor_approval: 'bg-primary text-primary-foreground',
   done: 'bg-reliable/15 text-reliable',
+  failed: 'bg-unreliable/15 text-unreliable',
 };
 
 /** Run status in French; pulses while the backend works. */

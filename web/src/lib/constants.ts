@@ -93,6 +93,7 @@ export const RUN_STATUS_LABELS: Record<RunStatus, string> = {
   supervising: 'Superviseur au travail',
   awaiting_supervisor_approval: 'Commandes à valider',
   done: 'Terminée',
+  failed: 'Échec',
 };
 
 export const ACTION_STATUS_LABELS: Record<ActionStatus, string> = {
@@ -104,6 +105,8 @@ export const ACTION_STATUS_LABELS: Record<ActionStatus, string> = {
 
 export const AGENT_LABELS: Record<string, string> = {
   forecast_chain: 'Chaîne de prévision',
+  forecast_pipeline: 'Chaîne de prévision',
+  human: 'Validation humaine',
   timestral: 'Timestral',
   state_agent_CA: 'Agent État Californie',
   state_agent_TX: 'Agent État Texas',

@@ -58,7 +58,7 @@ export function isRerunnable(agent: string): boolean {
 export type AgentGroup = 'chain' | 'states' | 'supervisor' | 'other';
 
 export function agentGroup(agent: string): AgentGroup {
-  if (agent === 'forecast_chain' || agent === 'timestral') return 'chain';
+  if (agent === 'forecast_chain' || agent === 'forecast_pipeline' || agent === 'timestral') return 'chain';
   if (stateOfAgent(agent)) return 'states';
   if (agent === 'supervisor') return 'supervisor';
   return 'other';

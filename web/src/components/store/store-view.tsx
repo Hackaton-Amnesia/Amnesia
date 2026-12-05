@@ -38,15 +38,30 @@ const deptColumns: DataTableColumn<DeptSummary>[] = [
   }),
   col.accessor('on_hand', {
     header: 'Stock',
-    cell: ({ row }) => <span className="num font-semibold">{formatQty(row.original.on_hand)}</span>,
+    cell: ({ row }) =>
+      row.original.stock_known === false ? (
+        <span className="text-muted-foreground" title="Pas encore fourni par l’API">—</span>
+      ) : (
+        <span className="num font-semibold">{formatQty(row.original.on_hand)}</span>
+      ),
   }),
   col.accessor('demand_median', {
     header: 'Demande 28 j (médiane · q90)',
-    cell: ({ row }) => <DemandCell median={row.original.demand_median} q90={row.original.demand_q90} />,
+    cell: ({ row }) =>
+      row.original.stock_known === false ? (
+        <span className="text-muted-foreground" title="Pas encore fourni par l’API">—</span>
+      ) : (
+        <DemandCell median={row.original.demand_median} q90={row.original.demand_q90} />
+      ),
   }),
   col.accessor('gap_median', {
     header: 'Écart stock − demande',
-    cell: ({ row }) => <GapCell median={row.original.gap_median} q90={row.original.gap_q90} />,
+    cell: ({ row }) =>
+      row.original.stock_known === false ? (
+        <span className="text-muted-foreground" title="Pas encore fourni par l’API">—</span>
+      ) : (
+        <GapCell median={row.original.gap_median} q90={row.original.gap_q90} />
+      ),
   }),
   col.accessor((r) => r.days_to_stockout ?? Number.POSITIVE_INFINITY, {
     id: 'days_to_stockout',
@@ -76,6 +91,7 @@ function StoreKpis({ summary }: { summary: StoreSummary }) {
   const onHand = depts.reduce((a, d) => a + d.on_hand, 0);
   const dMed = depts.reduce((a, d) => a + d.demand_median, 0);
   const dQ90 = depts.reduce((a, d) => a + d.demand_q90, 0);
+  const stockUnknown = depts.some((d) => d.stock_known === false);
   return (
     <KpiCards
       className="@5xl/main:grid-cols-3"
@@ -94,9 +110,13 @@ function StoreKpis({ summary }: { summary: StoreSummary }) {
         },
         {
           label: 'Stock vs demande 28 j',
-          value: dMed > 0 ? pct.format(onHand / dMed) : '—',
-          hint: `${formatQty(onHand)} en stock pour ${formatQty(dMed)} prévus (médiane)`,
-          sub: `${formatQty(dQ90)} au q90 → couverture ${dQ90 > 0 ? pct.format(onHand / dQ90) : '—'}`,
+          value: !stockUnknown && dMed > 0 ? pct.format(onHand / dMed) : '—',
+          hint: stockUnknown
+            ? 'Stock et demande : pas encore fournis par l’API'
+            : `${formatQty(onHand)} en stock pour ${formatQty(dMed)} prévus (médiane)`,
+          sub: stockUnknown
+            ? undefined
+            : `${formatQty(dQ90)} au q90 → couverture ${dQ90 > 0 ? pct.format(onHand / dQ90) : '—'}`,
         },
       ]}
     />
