@@ -1,6 +1,5 @@
 """Mistral Large 4 calls, traced in Langfuse and logged to ClickHouse."""
 
-import json
 from functools import lru_cache
 
 from mistralai.client import Mistral
@@ -17,6 +16,23 @@ def client() -> Mistral:
     if not settings.mistral_api_key:
         raise RuntimeError("MISTRAL_API_KEY missing in .env")
     return Mistral(api_key=settings.mistral_api_key)
+
+
+def answer_text(content: object) -> str:
+    """The answer of a Mistral message, as plain text.
+
+    Mistral Large 4 returns a list of chunks: its reasoning (type "thinking"), then the answer
+    (type "text"). Only the answer is kept: the reasoning is prose, and would break JSON parsing.
+    """
+    if content is None or isinstance(content, str):
+        return content or ""
+    parts = []
+    for chunk in content:
+        is_dict = isinstance(chunk, dict)
+        kind = chunk.get("type") if is_dict else getattr(chunk, "type", None)
+        if kind == "text":
+            parts.append(chunk.get("text", "") if is_dict else chunk.text)
+    return "".join(parts)
 
 
 @observe(name="mistral.chat", as_type="generation")
@@ -42,7 +58,7 @@ def chat(
         kwargs["tools"] = tools
     resp = client().chat.complete(**kwargs)
     msg = resp.choices[0].message
-    content = msg.content if isinstance(msg.content, str) else json.dumps(msg.content, default=str)
+    content = answer_text(msg.content)
     tool_calls = [
         {"name": tc.function.name, "arguments": tc.function.arguments}
         for tc in (msg.tool_calls or [])
